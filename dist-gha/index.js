@@ -73827,7 +73827,10 @@ function validateAll(files, gitRoot, { sections = loadSections(gitRoot) } = {}) 
   return results;
 }
 
+// EXTERNAL MODULE: external "node:util"
+var external_node_util_ = __nccwpck_require__(7975);
 ;// CONCATENATED MODULE: ./src/validators/config.js
+
 
 
 
@@ -73842,6 +73845,8 @@ const TARGET_KEYS = ['directory', 'slug', 'url'];
 // Custom pages are markdown or raw HTML.
 const CUSTOM_PAGE_EXTENSIONS = ['md', 'mdx', 'html'];
 const KNOWN_KINDS = [...DIRECTORY_KINDS, ...SINGLETON_KINDS, 'custom_pages', 'url'];
+// What happens to a file ReadMe can't make sense of.
+const IGNORED = 'ReadMe ignores the whole file because of it';
 
 function targetKeyFor(kind) {
   if (DIRECTORY_KINDS.includes(kind)) return 'directory';
@@ -73893,13 +73898,25 @@ function findUndeclaredSections(gitRoot, sections) {
  * reserved or duplicated directory, a built-in declared as the wrong kind), so
  * this is the only place they get caught.
  *
- * One deliberate difference: ReadMe ignores the whole file when it holds a
- * property or kind it doesn't recognize, but the format can grow ahead of this
- * CLI, so anything this version merely doesn't know is a warning, not an error.
+ * ReadMe ignores the whole file when it holds a property or kind it doesn't
+ * recognize, and falls back to the built-in sections. That silently drops every
+ * section the file declares, so those are errors here too.
+ *
+ * With `fix`, the problems that have one obvious repair are repaired in place:
+ * an unquoted number used as a directory or slug, a built-in directory declared
+ * with the wrong kind, and an entry listed twice.
  */
-function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) } = {}) {
+function config_validateAll(_files, gitRoot, { fix, sections = loadSections(gitRoot) } = {}) {
   const results = [];
-  const error = message => results.push({ file: CONFIG_FILE, rule: config_name, severity: 'error', message });
+  const error = (message, repair) =>
+    results.push({
+      file: CONFIG_FILE,
+      rule: config_name,
+      severity: 'error',
+      message,
+      fixable: Boolean(repair),
+      ...(repair && { _fix: repair }),
+    });
   const warning = message => results.push({ file: CONFIG_FILE, rule: config_name, severity: 'warning', message });
 
   for (const directory of findUndeclaredSections(gitRoot, sections)) {
@@ -73924,9 +73941,7 @@ function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) 
 
   for (const key of Object.keys(config)) {
     if (key !== 'navigation') {
-      warning(
-        `Unknown property: "${key}" isn't recognized by this version of the CLI (if ReadMe doesn't recognize it either, it ignores the whole file)`,
-      );
+      error(`Unknown property: "${key}" isn't a ${CONFIG_FILE} property (${IGNORED})`);
     }
   }
 
@@ -73936,7 +73951,7 @@ function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) 
   // ...and one whose `navigation` isn't a list the same way, which is never
   // what was meant.
   if (!Array.isArray(config.navigation)) {
-    warning('Invalid navigation: "navigation" must be a list (ReadMe treats anything else as empty)');
+    error('Invalid navigation: "navigation" must be a list (ReadMe reads anything else as an empty navigation)');
     return results;
   }
 
@@ -73958,9 +73973,7 @@ function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) 
       return;
     }
     if (!KNOWN_KINDS.includes(kind)) {
-      warning(
-        `Unknown kind: "${kind}" (${where}) isn't recognized by this version of the CLI (if ReadMe doesn't recognize it either, it ignores the whole file)`,
-      );
+      error(`Unknown kind: "${kind}" isn't a kind of navigation entry (${where}; ${IGNORED})`);
       return;
     }
 
@@ -73972,9 +73985,7 @@ function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) 
         // A real field, on a kind that can't carry it. ReadMe rejects the file.
         error(`Invalid entry: a "${kind}" entry can't have a "${key}" (${where})`);
       } else {
-        warning(
-          `Unknown property: "${key}" on a "${kind}" entry (${where}) isn't recognized by this version of the CLI (if ReadMe doesn't recognize it either, it ignores the whole file)`,
-        );
+        error(`Unknown property: a "${kind}" entry can't have a "${key}" (${where}; ${IGNORED})`);
       }
     }
 
@@ -73992,11 +74003,15 @@ function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) 
       const { slug } = entry;
       if (typeof slug === 'number' || typeof slug === 'boolean') {
         // YAML reads a bare `404` or `true` as a number or boolean, not a slug.
-        error(`Invalid entry: ${slug} must be wrapped in quotes to be used as a slug (${where})`);
+        error(`Invalid entry: ${slug} must be wrapped in quotes to be used as a slug (${where})`, {
+          type: 'quote',
+          index,
+          key: 'slug',
+        });
       } else if (typeof slug !== 'string' || !slug) {
         error(`Invalid entry: a "custom_pages" entry needs a "slug" (${where})`);
       } else if (customPageSlugs.has(slug)) {
-        error(`Duplicate entry: the "${slug}" custom page is listed more than once`);
+        error(`Duplicate entry: the "${slug}" custom page is listed more than once`, { type: 'remove', index });
       } else {
         customPageSlugs.add(slug);
         const exists = CUSTOM_PAGE_EXTENSIONS.some(ext =>
@@ -74017,7 +74032,9 @@ function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) 
     }
 
     if (SINGLETON_KINDS.includes(kind)) {
-      if (singletons.has(kind)) error(`Duplicate entry: a "${kind}" entry may only appear once`);
+      if (singletons.has(kind)) {
+        error(`Duplicate entry: a "${kind}" entry may only appear once`, { type: 'remove', index });
+      }
       singletons.add(kind);
       return;
     }
@@ -74026,7 +74043,11 @@ function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) 
     const { directory } = entry;
     if (typeof directory === 'number' || typeof directory === 'boolean') {
       // YAML reads a bare `2026` or `true` as a number or boolean, not a name.
-      error(`Invalid directory: ${directory} must be wrapped in quotes to be used as a directory (${where})`);
+      error(`Invalid directory: ${directory} must be wrapped in quotes to be used as a directory (${where})`, {
+        type: 'quote',
+        index,
+        key: 'directory',
+      });
       return;
     }
     if (typeof directory !== 'string' || !directory) {
@@ -74034,7 +74055,10 @@ function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) 
       return;
     }
     if (directories.has(directory)) {
-      error(`Duplicate section: the "${directory}" directory is declared more than once`);
+      error(`Duplicate section: the "${directory}" directory is declared more than once`, {
+        type: 'remove',
+        index,
+      });
       return;
     }
     directories.add(directory);
@@ -74054,7 +74078,11 @@ function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) 
     const builtInKind = isBuiltInDirectory(directory) ? BUILT_IN_KINDS[directory] : undefined;
     if (builtInKind !== undefined) {
       if (kind !== builtInKind) {
-        error(`Invalid kind: the "${directory}" directory must use the "${builtInKind}" kind, not "${kind}"`);
+        error(`Invalid kind: the "${directory}" directory must use the "${builtInKind}" kind, not "${kind}"`, {
+          type: 'kind',
+          index,
+          kind: builtInKind,
+        });
       }
       return;
     }
@@ -74063,7 +74091,124 @@ function config_validateAll(_files, gitRoot, { sections = loadSections(gitRoot) 
     }
   });
 
+  if (fix) applyFixes(results, gitRoot, config);
+  return strip(results);
+}
+
+function strip(results) {
+  for (const r of results) delete r._fix;
   return results;
+}
+
+const BLANK_OR_COMMENT = /^\s*(#.*)?$/;
+
+/**
+ * The line range of each `navigation` entry, for a list written in block style
+ * (one `- kind: ...` item per entry). Null when it's written any other way.
+ */
+function locateEntries(lines) {
+  const start = lines.findIndex(line => /^navigation:\s*(#.*)?$/.test(line));
+  if (start === -1) return null;
+
+  let indent = null;
+  let end = lines.length;
+  const starts = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (BLANK_OR_COMMENT.test(line)) continue;
+
+    const lineIndent = line.match(/^ */)[0].length;
+    const isItem = /^ *-(\s|$)/.test(line);
+    if (indent === null) {
+      if (!isItem) return null;
+      indent = lineIndent;
+    }
+    if (lineIndent < indent || (lineIndent === indent && !isItem)) {
+      end = i;
+      break;
+    }
+    if (lineIndent === indent) starts.push(i);
+  }
+
+  return starts.map((from, n) => {
+    // Comments and blank lines after an entry belong to whatever follows it.
+    let to = starts[n + 1] ?? end;
+    while (to > from + 1 && BLANK_OR_COMMENT.test(lines[to - 1])) to--;
+    return { from, to };
+  });
+}
+
+/**
+ * Rewrite the value of `key` inside one entry, keeping any trailing comment.
+ * Returns undefined when the entry has no such line.
+ */
+function rewriteValue(lines, { from, to }, key, rewrite) {
+  const pattern = new RegExp(`^(\\s*(?:-\\s+)?${key}:\\s+)(\\S+)(\\s*(?:\\s#.*)?)$`);
+  for (let i = from; i < to; i++) {
+    const match = lines[i].match(pattern);
+    if (!match) continue;
+    const value = rewrite(match[2]);
+    lines[i] = `${match[1]}${value.text}${match[3]}`;
+    return value.parsed;
+  }
+}
+
+/**
+ * Apply the repairs to the file's text, line by line, so comments and layout
+ * survive. The edits are made on the text and on a copy of the parsed config
+ * side by side, and the file is only written when re-parsing the new text gives
+ * exactly that config. Anything laid out in a way these edits don't understand
+ * (flow style, anchors) fails that check and is left for a person to fix.
+ */
+function applyFixes(results, gitRoot, config) {
+  const repairs = results.filter(r => r._fix);
+  if (!repairs.length) return;
+
+  const configPath = external_node_path_namespaceObject.join(gitRoot, CONFIG_FILE);
+  let content;
+  try {
+    if (external_node_fs_namespaceObject.lstatSync(configPath).isSymbolicLink()) return;
+    content = external_node_fs_namespaceObject.readFileSync(configPath, 'utf-8');
+  } catch {
+    return;
+  }
+
+  const lines = content.split('\n');
+  const entries = locateEntries(lines);
+  if (!entries || entries.length !== config.navigation.length) return;
+
+  const expected = structuredClone(config);
+  const removed = new Set();
+
+  for (const { _fix: repair } of repairs) {
+    const entry = expected.navigation[repair.index];
+    const range = entries[repair.index];
+
+    if (repair.type === 'remove') {
+      removed.add(repair.index);
+    } else if (repair.type === 'quote') {
+      // Quote what was typed, not the number YAML made of it (`007`, `1e3`).
+      const parsed = rewriteValue(lines, range, repair.key, raw => ({ text: `"${raw}"`, parsed: raw }));
+      if (parsed === undefined) return;
+      entry[repair.key] = parsed;
+    } else if (repair.type === 'kind') {
+      const parsed = rewriteValue(lines, range, 'kind', () => ({ text: repair.kind, parsed: repair.kind }));
+      if (parsed === undefined) return;
+      entry.kind = parsed;
+    }
+  }
+
+  // Bottom up, so the ranges above a removal still point at the right lines.
+  for (const index of [...removed].sort((a, b) => b - a)) {
+    lines.splice(entries[index].from, entries[index].to - entries[index].from);
+  }
+  expected.navigation = expected.navigation.filter((_entry, index) => !removed.has(index));
+
+  const fixed = lines.join('\n');
+  if (!(0,external_node_util_.isDeepStrictEqual)(parseConfig(fixed).config, expected)) return;
+
+  external_node_fs_namespaceObject.writeFileSync(configPath, fixed);
+  for (const r of repairs) r.message += ' (fixed)';
 }
 
 ;// CONCATENATED MODULE: ./src/validators/content.js
@@ -75963,7 +76108,7 @@ function oas_reference_validateAll(files, gitRoot, { fix, sections } = {}) {
   // spec that lives in the same section as it does.
   const results = findReferenceDirs(gitRoot, sections).flatMap(section => validateSection(files, gitRoot, section));
 
-  applyFixes(results, gitRoot, { fix });
+  oas_reference_applyFixes(results, gitRoot, { fix });
   return results;
 }
 
@@ -76053,7 +76198,7 @@ function validateSection(files, gitRoot, section) {
   return results;
 }
 
-function applyFixes(results, gitRoot, { fix }) {
+function oas_reference_applyFixes(results, gitRoot, { fix }) {
   // Apply fixes by running the full sync — but only when something reported
   // is actually fixable. The sync adds, deletes, moves, hides and reorders
   // reference files, which is far too much to do on the strength of an
@@ -92843,7 +92988,7 @@ function ordering_validateAll(files, gitRoot, { fix, sections = loadSections(git
     }
   }
 
-  if (!fix) return strip(results);
+  if (!fix) return ordering_strip(results);
 
   // Additions: append missing slugs to the _order.yaml. A path only reaches
   // here after collectDirs admitted it, so the write stays inside the repo.
@@ -92891,11 +93036,11 @@ function ordering_validateAll(files, gitRoot, { fix, sections = loadSections(git
     if (r._fixRemove) r.message += ' (fixed)';
   }
 
-  return strip(results);
+  return ordering_strip(results);
 }
 
 // Remove internal fix descriptors before returning results to the reporter.
-function strip(results) {
+function ordering_strip(results) {
   for (const r of results) {
     delete r._fixAdd;
     delete r._fixRemove;
@@ -93222,8 +93367,6 @@ const external_node_child_process_namespaceObject = __WEBPACK_EXTERNAL_createReq
 var external_node_url_ = __nccwpck_require__(3136);
 // EXTERNAL MODULE: external "node:process"
 var external_node_process_ = __nccwpck_require__(1708);
-// EXTERNAL MODULE: external "node:util"
-var external_node_util_ = __nccwpck_require__(7975);
 ;// CONCATENATED MODULE: ./node_modules/mimic-function/index.js
 const copyProperty = (to, from, property, ignoreNonConfigurable) => {
 	// `Function#length` should reflect the parameters of `to` not `from` since we keep its body.

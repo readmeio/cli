@@ -53,7 +53,7 @@ navigation:
     name: Partner API
 ```
 
-The CLI reads this file and treats each declared section like the built-in one of its kind: `lint` checks `sdks/` the way it checks `docs/`, and `oas:sync` and `oas:validate` cover the specs in `partner-api/` as well as `reference/`. `lint` also checks the file itself.
+The CLI reads this file and treats each declared section like the built-in one of its kind: `lint` checks `sdks/` the way it checks `docs/`, and `oas:sync` and `oas:validate` cover the specs in `partner-api/` as well as `reference/`. `lint` also checks the file itself: ReadMe ignores a `_readme.yaml` it can't make sense of, so anything invalid in it is an error. `lint --fix` repairs what it safely can (an unquoted number used as a directory, a built-in directory with the wrong kind, an entry listed twice).
 
 The file is optional. If your repo doesn't have one, nothing changes: the CLI works with the built-in sections, same as always.
 

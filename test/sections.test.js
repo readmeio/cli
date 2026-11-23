@@ -209,7 +209,7 @@ test('_readme.yaml entries ReadMe would reject are errors', async () => {
   expect(errors).toHaveLength(expected.length);
 });
 
-test('things this CLI version does not recognize in _readme.yaml are warnings', async () => {
+test('things ReadMe does not recognize in _readme.yaml are errors, since it ignores the whole file', async () => {
   const { results, hasErrors } = await lintRepo({
     '_readme.yaml': `theme: dark
 navigation:
@@ -227,23 +227,123 @@ navigation:
     // A custom page can be raw HTML, so this one isn't missing.
     'custom_pages/terms.html': '<h1>Terms</h1>',
   });
-  expect(hasErrors).toBe(false);
-  const warnings = forRule(results, 'config').map(r => r.message);
-  expect(warnings).toHaveLength(4);
-  expect(warnings.some(m => m.includes('"theme"'))).toBe(true);
-  expect(warnings.some(m => m.includes('"hologram"'))).toBe(true);
-  expect(warnings.some(m => m.includes('"color"'))).toBe(true);
-  expect(warnings.some(m => m.includes('custom_pages/pricing.md'))).toBe(true);
+  expect(hasErrors).toBe(true);
+  const config = forRule(results, 'config');
+  const errors = config.filter(r => r.severity === 'error').map(r => r.message);
+  expect(errors).toHaveLength(3);
+  expect(errors.some(m => m.includes('"theme"'))).toBe(true);
+  expect(errors.some(m => m.includes('"hologram"'))).toBe(true);
+  expect(errors.some(m => m.includes('"color"'))).toBe(true);
+  // Nothing sensible to do about these automatically.
+  expect(config.some(r => r.fixable)).toBe(false);
+
+  // A page that's listed but missing doesn't invalidate the file.
+  const warnings = config.filter(r => r.severity === 'warning').map(r => r.message);
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toContain('custom_pages/pricing.md');
 });
 
-test('a navigation that is not a list is a warning, since ReadMe reads it as empty', async () => {
+test('a navigation that is not a list is an error', async () => {
   const { results, hasErrors } = await lintRepo({
     '_readme.yaml': 'navigation: docs\n',
     'docs/a.md': PAGE,
     'docs/_order.yaml': '- a\n',
   });
-  expect(hasErrors).toBe(false);
+  expect(hasErrors).toBe(true);
   expect(forRule(results, 'config')).toHaveLength(1);
+});
+
+const BROKEN_YAML = `# Our navigation
+navigation:
+  - kind: home
+  - kind: reference # should be a guide
+    directory: docs
+    name: Guides
+
+  # Yearly notes
+  - kind: guide
+    directory: 2026 # the year
+  - kind: guide
+    directory: sdks
+    name: SDKs
+  - kind: guide
+    directory: sdks
+    name: SDKs again
+  - kind: home
+  - kind: custom_pages
+    slug: 404
+  # trailing comment
+`;
+
+const BROKEN_FILES = {
+  '_readme.yaml': BROKEN_YAML,
+  'docs/a.md': PAGE,
+  'docs/_order.yaml': '- a\n',
+  'custom_pages/404.md': PAGE,
+};
+
+test('lint reports the fixable problems in _readme.yaml as fixable, and leaves the file alone', async () => {
+  const root = makeRepo(BROKEN_FILES);
+  try {
+    const { results, hasErrors } = await lint({ cwd: root, nonInteractive: true });
+    const config = forRule(results, 'config');
+    expect(hasErrors).toBe(true);
+    expect(config).toHaveLength(5);
+    expect(config.every(r => r.severity === 'error' && r.fixable)).toBe(true);
+    expect(fs.readFileSync(path.join(root, '_readme.yaml'), 'utf-8')).toBe(BROKEN_YAML);
+  } finally {
+    rmRepo(root);
+  }
+});
+
+test('lint --fix repairs _readme.yaml in place, keeping comments and layout', async () => {
+  const root = makeRepo(BROKEN_FILES);
+  try {
+    const { results } = await lint({ cwd: root, fix: true, nonInteractive: true });
+    const config = forRule(results, 'config');
+    expect(config).toHaveLength(5);
+    expect(config.every(r => r.message.endsWith('(fixed)'))).toBe(true);
+
+    expect(fs.readFileSync(path.join(root, '_readme.yaml'), 'utf-8')).toBe(`# Our navigation
+navigation:
+  - kind: home
+  - kind: guide # should be a guide
+    directory: docs
+    name: Guides
+
+  # Yearly notes
+  - kind: guide
+    directory: "2026" # the year
+  - kind: guide
+    directory: sdks
+    name: SDKs
+  - kind: custom_pages
+    slug: "404"
+  # trailing comment
+`);
+
+    // And the repaired file is clean.
+    const again = await lint({ cwd: root, nonInteractive: true });
+    expect(forRule(again.results, 'config').filter(r => r.severity === 'error')).toStrictEqual([]);
+  } finally {
+    rmRepo(root);
+  }
+});
+
+test('lint --fix leaves a _readme.yaml it cannot safely edit untouched', async () => {
+  // Flow style: valid YAML, but not something a line edit can repair.
+  const flow = 'navigation: [{kind: home}, {kind: home}, {kind: guide, directory: 2026}]\n';
+  const root = makeRepo({ '_readme.yaml': flow, 'docs/a.md': PAGE, 'docs/_order.yaml': '- a\n' });
+  try {
+    const { results, hasErrors } = await lint({ cwd: root, fix: true, nonInteractive: true });
+    const config = forRule(results, 'config');
+    expect(hasErrors).toBe(true);
+    expect(config).toHaveLength(2);
+    expect(config.some(r => r.message.endsWith('(fixed)'))).toBe(false);
+    expect(fs.readFileSync(path.join(root, '_readme.yaml'), 'utf-8')).toBe(flow);
+  } finally {
+    rmRepo(root);
+  }
 });
 
 test('a built-in listed without a name takes the name ReadMe gives it', () => {
