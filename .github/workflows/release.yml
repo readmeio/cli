@@ -1,0 +1,193 @@
+name: Release
+
+# Keep this filename. npm trusted publishing is bound to `release.yml`.
+# Do not rename it, add a GitHub Environment, set `registry-url` on setup-node,
+# or set `NPM_TOKEN` / `NODE_AUTH_TOKEN`. Provenance is attached automatically.
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+# GitHub keeps one in-progress run and one waiting run in this group. A newer
+# push cancels the waiting run even with cancel-in-progress false. Publishing
+# does not depend on that waiting run: a later run publishes the commit that
+# introduced package.json's version when npm does not have it yet.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  select-mode:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.select-mode.outputs.mode }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # `version` when a changeset requests a release. An empty changeset returns
+      # `none`. The publish job does not read this mode.
+      - id: select-mode
+        uses: changesets/action/select-mode@v2
+
+  version:
+    needs: select-mode
+    if: needs.select-mode.outputs.mode == 'version'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          token: ${{ secrets.RELEASE_GH_TOKEN }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # Use the version sub-action. It tells the pull request that merging it
+      # publishes. The combined `changesets/action` throws when `github-token`
+      # differs from `GITHUB_TOKEN`. `@changesets/changelog-github` reads
+      # `GITHUB_TOKEN` while `changeset version` writes the changelog.
+      #
+      # `pr-title` is static, and this action writes it again on every update.
+      # The next step renames the pull request from the version this run just
+      # wrote, so a later bump replaces `v0.5.1` with `v0.6.0`.
+      - id: version
+        uses: changesets/action/version@v2
+        with:
+          github-token: ${{ secrets.RELEASE_GH_TOKEN }}
+          script: npm run release:version
+          commit-message: 'build(release): version packages'
+          pr-title: 'build(release): version packages'
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
+
+      - name: Title the release pull request with the staged version
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.version.outputs['pr-number'] }}
+        run: node bin/set-release-pr-title.js
+
+      # The version action has no label input. Adding a label uses the issues
+      # API, which `issues: write` grants to this job's GITHUB_TOKEN. `release`
+      # already exists on the repository. Apply it whenever this job creates or
+      # updates the pull request.
+      - name: Label the version pull request
+        if: steps.version.outputs.pr-number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.version.outputs.pr-number }}
+        run: gh pr edit "$PR_NUMBER" --add-label release
+
+  # Publish whenever package.json's version is not on npm yet. This does not
+  # wait for select-mode: an empty changeset makes that action return `none`,
+  # and a waiting run of the version merge can be cancelled. The tree that is
+  # published is the commit that introduced the version, not a later tip.
+  publish:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.plan.outputs.commit }}
+      # npm already having this version does not mean the GitHub tag and release
+      # exist. `finish` stays true until they do, including on a retry.
+      finish: ${{ steps.plan.outputs.finish }}
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          # Release builds should not reuse a package cache.
+          package-manager-cache: false
+
+      - run: npm ci
+
+      # `gh` does not receive GITHUB_TOKEN unless the step sets it. Without
+      # this, `gh release view` fails on a fresh runner and a finished release
+      # looks unfinished, so the tags job runs on every push.
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node bin/prepare-publish.js
+
+      - name: Check out the commit that introduced this version
+        if: steps.plan.outputs.publish == 'true'
+        run: git checkout --detach ${{ steps.plan.outputs.commit }}
+
+      - name: Install the release commit
+        if: steps.plan.outputs.publish == 'true'
+        run: npm ci
+
+      # The next job tags the release commit. This action would otherwise tag
+      # github.sha, which can be a later commit.
+      - id: publish
+        if: steps.plan.outputs.publish == 'true'
+        uses: changesets/action/publish@v2
+        with:
+          github-token: ${{ secrets.RELEASE_GH_TOKEN }}
+          script: npm run release:publish
+          create-github-releases: false
+          push-git-tags: false
+
+  tags:
+    needs: publish
+    # `published` is empty when this run skips npm because the version is already
+    # there, which is also what a retry looks like after npm succeeded and this
+    # job failed. `finish` is decided from the tag and GitHub release, not from
+    # whether this run called npm.
+    if: needs.publish.result == 'success' && needs.publish.outputs.finish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Stay on the workflow commit so these scripts are the ones from this run.
+      # They tag the commit that introduced the version, which can be an ancestor.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_GH_TOKEN }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # `v0` is an annotated tag. A fresh runner has no tagger identity, so
+      # `git tag --message` fails after the package has already published.
+      - name: Push the release tags and open the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node bin/push-extra-release-tags.js "${{ needs.publish.outputs.commit }}"
+          node bin/create-github-release.js "${{ needs.publish.outputs.commit }}"
