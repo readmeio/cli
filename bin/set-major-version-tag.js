@@ -4,9 +4,14 @@
 import { execFile as unpromisifiedExecFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
-import { parse } from 'semver';
-
-import pkg from '../package.json' with { type: 'json' };
+import { isDirectRun } from './direct-run.js';
+import {
+  majorTagToMove,
+  packageVersionAt,
+  readRemoteMajorTag,
+  releaseCommitSha,
+  shouldMoveMajorTag,
+} from './major-version-tag.js';
 
 const execFile = promisify(unpromisifiedExecFile);
 
@@ -32,38 +37,40 @@ async function runGitCmd(args) {
 }
 
 /**
- * Move the floating major tag (`v0` while this package is 0.x, `v1` from 1.0.0).
- * GitHub Action users pin `readmeio/cli@v1` once that tag exists.
+ * Move the floating major tag onto the release commit.
+ * The checkout can be a later workflow commit. `commit` is the one that introduced the version.
+ *
+ * @example v0
  */
 async function setMajorVersionTag() {
   try {
-    // The major version tag should only be set when releasing on the `main` branch.
-    if (process.env.GITHUB_REF !== 'refs/heads/main') {
-      console.warn(`Running with the following ref: ${process.env.GITHUB_REF || 'n/a'}, not setting major version tag`);
-      return;
-    }
-
-    const parsedVersion = parse(pkg.version);
-
-    if (!parsedVersion) {
-      throw new Error('Unable to extract semver data from the `package.json` version.');
-    }
-
-    if (parsedVersion.prerelease.length) {
-      console.warn('Pre-release version, not setting major version tag');
-      return;
-    }
-
-    const majorTag = `v${parsedVersion.major}`;
-
-    await runGitCmd(['tag', majorTag, '--force', '--message', `Top-level tag pointing to ${parsedVersion.version}`]);
-
     const args = process.argv.slice(2);
+    const push = args[0] === 'push';
+    const commit = releaseCommitSha(push ? args[1] : args[0]);
+    const version = packageVersionAt(commit);
 
-    if (args[0] === 'push') {
-      await runGitCmd(['push', 'origin', majorTag, '--force']);
+    if (!version) {
+      throw new Error(`Unable to read package.json at ${commit}.`);
+    }
 
-      console.log(`🏷️  Created and pushed ${majorTag}`);
+    const decision = majorTagToMove(process.env.GITHUB_REF, version);
+
+    if (!('tag' in decision)) {
+      console.warn(decision.skip);
+      return;
+    }
+
+    if (!shouldMoveMajorTag(version, commit, readRemoteMajorTag(decision.tag))) {
+      console.log(`Leaving ${decision.tag} in place`);
+      return;
+    }
+
+    await runGitCmd(['tag', '--force', '--message', `Top-level tag pointing to ${version}`, decision.tag, commit]);
+
+    if (push) {
+      await runGitCmd(['push', 'origin', decision.tag, '--force']);
+
+      console.log(`🏷️  Created and pushed ${decision.tag}`);
     } else {
       console.log("Not pushing, missing 'push' argument");
     }
@@ -74,4 +81,6 @@ async function setMajorVersionTag() {
   }
 }
 
-await setMajorVersionTag();
+if (isDirectRun(import.meta.url)) {
+  await setMajorVersionTag();
+}
