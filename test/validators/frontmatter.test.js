@@ -14,6 +14,7 @@ test('reference page with api but no title is not flagged for missing title', ()
     relativePath: 'reference/Pets/Other/listPets.md',
     filePath: '/tmp/listPets.md',
   });
+
   expect(
     !messages(result).some(m => m.includes("must have required property 'title'")),
     'missing-title error should be suppressed for api-backed reference pages',
@@ -27,6 +28,7 @@ test('reference page WITHOUT api still requires title', () => {
     relativePath: 'reference/loose.md',
     filePath: '/tmp/loose.md',
   });
+
   expect(
     messages(result).some(m => m.includes("must have required property 'title'")),
     'non-api reference pages should still require a title',
@@ -40,6 +42,7 @@ test('docs page without title is still flagged', () => {
     relativePath: 'docs/some-page.md',
     filePath: '/tmp/some-page.md',
   });
+
   expect(
     messages(result).some(m => m.includes("must have required property 'title'")),
     'docs pages should still require a title',

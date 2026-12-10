@@ -30,6 +30,7 @@ test('empty index.md with a symlinked sibling page is not flagged', () => {
   });
   try {
     fs.symlinkSync(path.join(root, 'shared/page.md'), path.join(root, 'docs/guides/page.md'));
+
     expect(validateFile(root, 'docs/guides/index.md')).toBeNull();
   } finally {
     rmRepo(root);

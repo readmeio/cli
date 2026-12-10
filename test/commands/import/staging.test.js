@@ -12,6 +12,7 @@ import { parseFrontmatter, toFrontmatter } from '../../../src/utils/markdown.js'
 const { stageOrganized, finalizeChangelogs, allocateChangelogFilenames } = __test__;
 
 const originalLog = console.log;
+
 afterEach(() => {
   console.log = originalLog;
 });
@@ -46,10 +47,14 @@ const expectContainedOnWin32 = vi.defineHelper(stagingDir => {
   const winRoot = 'C:\\Users\\dev\\AppData\\Local\\Temp\\readme-import-abc123';
   const rootReal = fs.realpathSync(stagingDir);
   const files = listFiles(stagingDir);
+
   expect(files.length).toBeGreaterThan(0);
+
   for (const file of files) {
     const rel = path.relative(rootReal, fs.realpathSync(file));
+
     expect(rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)).toBe(false);
+
     for (const part of rel.split(path.sep)) {
       expect(part).not.toBe('..');
       expect(part).not.toBe('.');
@@ -57,6 +62,7 @@ const expectContainedOnWin32 = vi.defineHelper(stagingDir => {
     }
     const winAbs = path.win32.join(winRoot, rel.split(path.sep).join(path.win32.sep));
     const winRel = path.win32.relative(winRoot, winAbs);
+
     expect(winRel === '..' || winRel.startsWith(`..${path.win32.sep}`) || path.win32.isAbsolute(winRel)).toBe(false);
   }
 });
@@ -89,6 +95,7 @@ test('stageOrganized writes parent pages as index.md and leaves as slug.md', () 
     expect(readFm(leafFile).title).toBe('Pricing');
 
     const guidesOrder = fs.readFileSync(path.join(stagingDir, 'docs', 'Guides', '_order.yaml'), 'utf8');
+
     expect(guidesOrder).toMatch(/^- getting-started$/m);
     expect(guidesOrder).toMatch(/^- pricing$/m);
     expect(guidesOrder).not.toMatch(/^- index$/m);
@@ -97,6 +104,7 @@ test('stageOrganized writes parent pages as index.md and leaves as slug.md', () 
       path.join(stagingDir, 'docs', 'Guides', 'getting-started', '_order.yaml'),
       'utf8',
     );
+
     expect(nestedOrder).toMatch(/^- install$/m);
     expect(result.fileCount).toBe(3);
   });
@@ -130,6 +138,7 @@ test('stageOrganized rescues /api/docs pages when skipping API reference categor
     const rescuedDir = path.join(stagingDir, 'docs', 'API Docs');
     const guides = path.join(rescuedDir, 'intro.md');
     const pricing = path.join(rescuedDir, 'introduction', 'pricing.md');
+
     expect(fs.existsSync(guides)).toBe(true);
     expect(fs.existsSync(pricing)).toBe(true);
     expect(readFm(guides)['x-import']).toBe('https://example.com/api/docs/guides/intro');
@@ -161,6 +170,7 @@ test('stageOrganized namespaces nested category folders that would otherwise sha
     expect('x-import' in readFm(nestedIndex)).toBe(false);
 
     const docsOrder = fs.readFileSync(path.join(stagingDir, 'docs', '_order.yaml'), 'utf8');
+
     expect(docsOrder).toMatch(/^- Fundamentals$/m);
     expect(docsOrder).toMatch(/^- cockroach\/cockroach-fundamentals$/m);
   });
@@ -187,6 +197,7 @@ test('finalizeChangelogs emits flat canonical changelogs without an order file a
     expect(finalizeChangelogs(stagingDir)).toBe(3);
 
     const outputDir = path.join(stagingDir, 'changelogs');
+
     expect(fs.readdirSync(outputDir).sort()).toStrictEqual(['foo-Bar.md', 'foo-bar-2.md', 'unchanged.md']);
     expect(fs.existsSync(path.join(outputDir, '_order.yaml'))).toBe(false);
     expect(fs.existsSync(path.join(stagingDir, 'changelog'))).toBe(false);
@@ -211,9 +222,11 @@ test('stageOrganized retains case-only changelog names before finalization', () 
         [independent, 'a-2'],
       ]),
     });
+
     expect(finalizeChangelogs(stagingDir)).toBe(3);
 
     const outputDir = path.join(stagingDir, 'changelogs');
+
     expect(fs.readdirSync(outputDir).sort()).toStrictEqual(['A.md', 'a-2.md', 'a-3.md']);
     expect(readFm(path.join(outputDir, 'A.md')).title).toBe('Upper A');
     expect(readFm(path.join(outputDir, 'a-3.md')).title).toBe('Lower a');
@@ -292,6 +305,7 @@ test('stageOrganized keeps hostile category titles inside staging on win32', () 
     expect(fs.existsSync(path.join(stagingDir, 'docs', 'page'))).toBe(true);
 
     const names = fs.readdirSync(path.join(stagingDir, 'docs'));
+
     expect(names.some(name => name.includes('\\') || name === '..' || name === '.')).toBe(false);
     expect(fs.readFileSync(path.join(stagingDir, 'docs', '_order.yaml'), 'utf8')).toContain('users-public-poc');
     expect(readFm(path.join(stagingDir, 'docs', 'users-public-poc', 'bs-1.md'))['x-import']).toBe(
@@ -320,10 +334,13 @@ test('stageOrganized rewrites a parent segment that trims to empty', () => {
     expect(fs.existsSync(path.join(stagingDir, 'docs', 'page', 'dot.md'))).toBe(true);
     expect(fs.existsSync(path.join(stagingDir, 'docs', 'page-2', 'up.md'))).toBe(true);
     expect(fs.existsSync(path.join(stagingDir, 'docs', 'page-3', 'notes', 'note.md'))).toBe(true);
+
     const names = fs.readdirSync(path.join(stagingDir, 'docs'));
+
     expect(names).not.toContain('.');
     expect(names).not.toContain('..');
     expect(names).not.toContain('.. ');
+
     expectContainedOnWin32(stagingDir);
   });
 });
@@ -347,12 +364,14 @@ test('stageOrganized keeps one folder for a shared rewritten category root', () 
     );
 
     const setup = path.join(stagingDir, 'docs', 'sdk-java', 'sdk-java-setup');
+
     expect(fs.existsSync(path.join(setup, 'sdk-java-setup-windows', 'sdk-win.md'))).toBe(true);
     expect(fs.existsSync(path.join(setup, 'sdk-java-setup-linux', 'sdk-lin.md'))).toBe(true);
     expect(fs.existsSync(path.join(stagingDir, 'docs', 'sdk-java-2'))).toBe(false);
     expect(readFm(path.join(setup, 'index.md')).title).toBe('Setup');
     expect(readFm(path.join(setup, 'sdk-java-setup-windows', 'index.md')).title).toBe('Windows');
     expect(readFm(path.join(setup, 'sdk-java-setup-linux', 'index.md')).title).toBe('Linux');
+
     expectContainedOnWin32(stagingDir);
   });
 });
@@ -393,6 +412,7 @@ test('stageOrganized quotes YAML-unsafe slugs in _order.yaml', () => {
     );
 
     const order = fs.readFileSync(path.join(stagingDir, 'docs', 'Guides', '_order.yaml'), 'utf8');
+
     expect(order).toMatch(/^- "true"$/m);
     expect(order).toMatch(/^- "null"$/m);
   });

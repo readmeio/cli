@@ -73,6 +73,7 @@ function outputOf(result) {
 
 test('the action bundle keeps the http safety imports', () => {
   const source = fs.readFileSync(bundle, 'utf8');
+
   expect(source).toContain('globalThis.__readmeGhaDynamicImport');
   expect(source).toContain('if (known && Object.prototype.hasOwnProperty.call(known, req)) return known[req];');
 });
@@ -80,6 +81,7 @@ test('the action bundle keeps the http safety imports', () => {
 test('a hostname that resolves to loopback does not crash the action', async () => {
   const { result, hits } = await runAction('http://rebind.attacker.test:{port}/secret');
   const output = outputOf(result);
+
   expect(output).not.toMatch(/MODULE_NOT_FOUND|Cannot find module/i);
   expect(output).not.toContain('MARKER-INTERNAL');
   expect(output).not.toMatch(/ENOTFOUND|getaddrinfo/i);
@@ -91,6 +93,7 @@ test('a hostname that resolves to loopback does not crash the action', async () 
 test('a redirect onto loopback does not crash the action or follow', async () => {
   const { result, hits } = await runAction('http://redirector.attacker.test:{port}/redir');
   const output = outputOf(result);
+
   expect(output).not.toMatch(/MODULE_NOT_FOUND|Cannot find module/i);
   expect(output).not.toContain('MARKER-INTERNAL');
   expect(output).toMatch(/Unsafe URL/i);

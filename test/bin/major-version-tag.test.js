@@ -128,6 +128,7 @@ describe('packageVersionAt', () => {
 describe('releaseCommitSha', () => {
   it('accepts a full commit SHA', () => {
     const sha = 'a'.repeat(40);
+
     expect(releaseCommitSha(sha)).toBe(sha);
   });
 

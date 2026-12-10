@@ -11,6 +11,7 @@ test('pages up to 5 levels under a category are not flagged', () => {
     'docs/Category/one/two/three/four/five.md',
     'reference/Category/one/two/three/four/five.md',
   ];
+
   expect(validateAll(files)).toBeNull();
 });
 
@@ -20,6 +21,7 @@ test('a sixth level under a category is flagged once per folder', () => {
     'docs/Category/one/two/three/four/five/six-b.md',
     'reference/Category/one/two/three/four/five/six.md',
   ]);
+
   expect(res).toHaveLength(2);
   expect(res[0]).toMatchObject({
     file: 'docs/Category/one/two/three/four/five',
@@ -34,6 +36,7 @@ test('a sixth level under a category is flagged once per folder', () => {
 
 test('folders are still rejected in flat directories', () => {
   const res = validateAll(['recipes/nested/recipe.md']);
+
   expect(res).toHaveLength(1);
   expect(res[0].message).toContain('Folders not supported');
 });

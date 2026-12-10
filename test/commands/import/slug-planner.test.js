@@ -9,6 +9,7 @@ function assignedSlug(categories, page) {
 test('ensureUniqueSlugs: generic docs terminal paths fall back to introduction', () => {
   for (const segment of ['doc', 'docs', 'documentation', 'documentations']) {
     const page = { title: segment, url: `https://example.com/${segment}` };
+
     expect(assignedSlug([{ title: 'Documentation', pages: [page] }], page)).toBe('introduction');
   }
 });
