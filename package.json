@@ -7,10 +7,18 @@
     "docs",
     "readme"
   ],
+  "homepage": "https://github.com/readmeio/cli#readme",
+  "bugs": {
+    "url": "https://github.com/readmeio/cli/issues"
+  },
   "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/readmeio/cli.git"
+  },
   "bin": {
-    "readme": "./bin/readme.js",
-    "readme_": "./bin/readme.js"
+    "readme": "bin/readme.js",
+    "readme_": "bin/readme.js"
   },
   "files": [
     "bin/readme.js",
