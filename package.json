@@ -13,9 +13,12 @@
     "readme_": "./bin/readme.js"
   },
   "files": [
-    "bin",
+    "bin/readme.js",
+    "bin/build-gha.js",
+    "bin/git-format.js",
     "src",
     "vendor",
+    "CHANGELOG.md",
     "README.md"
   ],
   "type": "module",
@@ -39,6 +42,8 @@
     "lint": "npx oxlint && npx oxfmt --check . && npm run schemas:check",
     "pretest": "npm run lint",
     "schemas:check": "./bin/git-format.js",
+    "release:publish": "node bin/publish.js",
+    "release:version": "changeset version && npm install --package-lock-only --ignore-scripts && npm run build:gha",
     "schemas:write": "./bin/git-format.js --update && npx oxfmt --write vendor/git-format/frontmatter.schema.json",
     "start": "node bin/readme.js",
     "test": "vitest run"
@@ -62,11 +67,14 @@
     "update-notifier": "^7.3.1"
   },
   "devDependencies": {
+    "@changesets/changelog-github": "^2.0.0",
+    "@changesets/cli": "^3.1.0",
     "@readme/oxlint-config": "^1.9.0",
     "@vercel/ncc": "^0.45.0",
     "@vitest/coverage-v8": "^5.0.5",
     "oxfmt": "^0.74.0",
     "oxlint": "^1.89.0",
+    "semver": "^7.8.6",
     "vitest": "^5.0.5"
   },
   "overrides": {

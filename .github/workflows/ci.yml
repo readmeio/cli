@@ -44,38 +44,90 @@ jobs:
       - name: Run tests
         run: npm test
 
-  build-gha:
-    name: GitHub Action bundle is up to date
+  # The GitHub Action runs the committed `dist-gha/` bundle, not the source, and that
+  # bundle is generated so reviewers can't read a change to it as source. A pull request
+  # that changes `dist-gha/` must therefore commit exactly what a rebuild of its own
+  # source produces.
+  #
+  # Pull requests that leave `dist-gha/` alone are not checked: the bundle is regenerated
+  # only by the changesets version PR, so it is expected to lag behind `src/` between
+  # releases.
+  dist-gha:
+    name: Verify dist-gha bundle
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        node-version:
-          - lts/-1
+    steps:
+      # Depth 2 includes the merge commit's first parent, which is the base branch tip.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
 
+      - name: Check whether this pull request changes dist-gha
+        id: changed
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- dist-gha; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Same Node.js version as the release workflow, which builds the bundle that gets committed.
+      - uses: actions/setup-node@v7
+        if: steps.changed.outputs.changed == 'true'
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Rebuild dist-gha
+        if: steps.changed.outputs.changed == 'true'
+        run: npm ci && npm run build:gha
+
+      - name: Ensure committed dist-gha matches the rebuild
+        if: steps.changed.outputs.changed == 'true'
+        # `git status` also catches a deleted file that the rebuild recreated. The file list check
+        # catches an extra committed file that the build never writes.
+        run: |
+          tracked="$(git ls-files -- dist-gha | sort | tr '\n' ' ')"
+          if [ "$tracked" != "dist-gha/index.js dist-gha/package.json " ]; then
+            echo "::error::dist-gha/ should contain only index.js and package.json, found: $tracked"
+            exit 1
+          fi
+
+          if [ -n "$(git status --porcelain -- dist-gha)" ]; then
+            git status --short -- dist-gha
+            echo "::error::dist-gha/ does not match a rebuild of this pull request's source. Only the release workflow should change dist-gha/; revert it, or run \`npm run build:gha\` and commit the result."
+            exit 1
+          fi
+
+  action:
+    name: GitHub Action Dry Run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v7
+      - name: Checkout external repo containing OpenAPI file
+        uses: actions/checkout@v7
         with:
-          node-version: ${{ matrix.node-version }}
-          cache: 'npm'
+          path: oas-examples-repo
+          repository: readmeio/oas-examples
 
-      - name: Install dependencies
-        run: npm ci
-
-      # dist-gha/ is committed so the Action works straight off a git ref
-      # with no install step (see action.yml). Rebuilding it here and diffing
-      # against what's committed catches the case where someone edits
-      # src/gha.js (or anything it imports) without re-running
-      # `npm run build:gha` — otherwise the Action would silently keep
-      # running stale code with no error anywhere.
-      - name: Rebuild and check for drift
+      # `oas:validate` reads specs from reference/ in the workspace. It does
+      # not take a file path the way rdme's `openapi validate` does.
+      - name: Place the spec where oas:validate looks
         run: |
-          npm run build:gha
-          if ! git diff --exit-code -- dist-gha; then
-            echo "::error::dist-gha/ is out of date. Run \`npm run build:gha\` and commit the result."
-            exit 1
-          fi
+          mkdir -p reference
+          cp oas-examples-repo/3.1/json/petstore.json reference/petstore.json
+
+      # GitHub Actions does not run `pre` for a local action (`uses: ./`).
+      # The committed bundle imports @readme/markdown, which src/gha-pre.js
+      # installs before the action's main step.
+      - name: Install the action's external dependency
+        run: node src/gha-pre.js
+
+      - name: Run `oas:validate`
+        uses: ./
+        with:
+          readme: oas:validate
