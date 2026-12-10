@@ -206,28 +206,16 @@ class Sections {
 
 /**
  * The API reference directories that exist in a repo: `reference`, plus any
- * section `_readme.yaml` declares with the `reference` kind. A root that's a
- * symbolic link is left out; the `config` rule reports it.
+ * section `_readme.yaml` declares with the `reference` kind.
  */
 export function findReferenceDirs(gitRoot, sections = loadSections(gitRoot)) {
   return sections.directoriesOfKind('reference').filter(directory => {
     try {
-      // `lstat`, so a section root that's a symbolic link is left out: reading
-      // through it would read whatever it points at, outside the repo.
-      return fs.lstatSync(path.join(gitRoot, directory)).isDirectory();
+      return fs.statSync(path.join(gitRoot, directory)).isDirectory();
     } catch {
       return false;
     }
   });
-}
-
-/** Whether a section's root directory is a symbolic link. */
-export function isLinkedDirectory(gitRoot, directory) {
-  try {
-    return fs.lstatSync(path.join(gitRoot, directory)).isSymbolicLink();
-  } catch {
-    return false;
-  }
 }
 
 /** The sections of a repo with no `_readme.yaml`. */

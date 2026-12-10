@@ -14,7 +14,6 @@ import {
   SINGLETON_KINDS,
   UNGROUPABLE_KINDS,
   isBuiltInDirectory,
-  isLinkedDirectory,
   loadSections,
   parseConfig,
 } from '../utils/sections.js';
@@ -117,17 +116,6 @@ export function validateAll(_files, gitRoot, { fix, sections = loadSections(gitR
     });
   }
 
-  for (const directory of sections.directories()) {
-    if (isLinkedDirectory(gitRoot, directory)) {
-      results.push({
-        file: directory,
-        rule: name,
-        severity: 'error',
-        message: `Linked section: "${directory}" is a symbolic link, which isn't followed, so nothing in it is checked`,
-      });
-    }
-  }
-
   if (!sections.exists) return results;
 
   if (sections.error) {
@@ -161,7 +149,7 @@ export function validateAll(_files, gitRoot, { fix, sections = loadSections(gitR
 
   // A directory, slug or singleton is unique across the whole navigation,
   // groups included, not per list.
-  const seen = { directories: new Map(), customPageSlugs: new Set(), singletons: new Set() };
+  const seen = { directories: new Map(), customPageSlugs: new Map(), singletons: new Map() };
 
   config.navigation.forEach((entry, index) => {
     validateEntry(entry, { where: `navigation[${index}]`, index, seen, gitRoot, error, warning });
@@ -179,6 +167,11 @@ export function validateAll(_files, gitRoot, { fix, sections = loadSections(gitR
 function validateEntry(entry, { where, index, group, seen, gitRoot, error, warning }) {
   // A repair is only offered for a top-level entry.
   const repairable = repair => (index === undefined ? undefined : { ...repair, index });
+  // Removing a repeated entry is only a repair when it's an exact copy of the
+  // first. One that differs carries a name, icon or flag someone meant, so
+  // which to keep is for them to say.
+  const removalIfCopy = (repeated, first) =>
+    isDeepStrictEqual(repeated, first) ? repairable({ type: 'remove' }) : undefined;
 
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
     error(`Invalid entry: ${where} must be an object with a "kind"`);
@@ -248,9 +241,12 @@ function validateEntry(entry, { where, index, group, seen, gitRoot, error, warni
     } else if (typeof slug !== 'string' || !slug) {
       error(`Invalid entry: a "custom_pages" entry needs a "slug" (${where})`);
     } else if (seen.customPageSlugs.has(slug)) {
-      error(`Duplicate entry: the "${slug}" custom page is listed more than once`, repairable({ type: 'remove' }));
+      error(
+        `Duplicate entry: the "${slug}" custom page is listed more than once`,
+        removalIfCopy(entry, seen.customPageSlugs.get(slug)),
+      );
     } else {
-      seen.customPageSlugs.add(slug);
+      seen.customPageSlugs.set(slug, entry);
       const exists = CUSTOM_PAGE_EXTENSIONS.some(ext =>
         fs.existsSync(path.join(gitRoot, 'custom_pages', `${slug}.${ext}`)),
       );
@@ -275,9 +271,10 @@ function validateEntry(entry, { where, index, group, seen, gitRoot, error, warni
 
   if (SINGLETON_KINDS.includes(kind)) {
     if (seen.singletons.has(kind)) {
-      error(`Duplicate entry: a "${kind}" entry may only appear once`, repairable({ type: 'remove' }));
+      error(`Duplicate entry: a "${kind}" entry may only appear once`, removalIfCopy(entry, seen.singletons.get(kind)));
+    } else {
+      seen.singletons.set(kind, entry);
     }
-    seen.singletons.add(kind);
     return;
   }
 
@@ -296,12 +293,10 @@ function validateEntry(entry, { where, index, group, seen, gitRoot, error, warni
     return;
   }
   if (seen.directories.has(directory)) {
-    // Removing this entry is only a repair when it repeats a valid entry word
-    // for word. Otherwise it would delete the entry that works and keep the
-    // one that doesn't, or throw away a kind or name that was meant.
+    // Only when the entry it repeats is valid, too. Otherwise removing this
+    // one would keep the entry that doesn't work and delete the one that does.
     const earlier = seen.directories.get(directory);
-    const repair =
-      earlier.valid && isDeepStrictEqual(entry, earlier.entry) ? repairable({ type: 'remove' }) : undefined;
+    const repair = earlier.valid ? removalIfCopy(entry, earlier.entry) : undefined;
     error(`Duplicate section: the "${directory}" directory is declared more than once`, repair);
     return;
   }

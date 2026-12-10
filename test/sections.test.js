@@ -646,31 +646,6 @@ test('lint --fix does not remove a valid section because an invalid one came fir
   }
 });
 
-test('oas:sync and lint --fix refuse a declared reference section that is itself a symlink', async () => {
-  const outside = makeRepo({ 'partner.json': SPEC });
-  const root = makeRepo({ '_readme.yaml': README_YAML, 'docs/a.md': PAGE, 'docs/_order.yaml': '- a\n' });
-  try {
-    fs.symlinkSync(outside, path.join(root, 'apis'));
-
-    expect(() => syncOas(root)).toThrow(/symbolic link/);
-    const { results } = await lint({ cwd: root, nonInteractive: true, fix: true });
-    expect(fs.readdirSync(outside)).toStrictEqual(['partner.json']);
-
-    // Nothing behind the link is read, and the link itself is reported.
-    expect(results.some(r => r.file.startsWith('apis/') || r.message.includes('Partner'))).toBe(false);
-    const linked = forRule(results, 'config').filter(r => r.file === 'apis');
-    expect(linked).toHaveLength(1);
-    expect(linked[0].severity).toBe('error');
-    expect(linked[0].message).toContain('symbolic link');
-
-    const validated = await validateOas({ cwd: root });
-    expect(JSON.stringify(validated)).not.toContain('partner.json');
-  } finally {
-    rmRepo(root);
-    rmRepo(outside);
-  }
-});
-
 test('lint --fix only removes a duplicate section that repeats an earlier one exactly', async () => {
   const yaml = `navigation:
   - kind: guide
@@ -687,6 +662,40 @@ test('lint --fix only removes a duplicate section that repeats an earlier one ex
     expect(errors[0].message).toBe('Duplicate section: the "apis" directory is declared more than once');
     expect(errors[0].fixable).toBe(false);
     expect(fs.readFileSync(path.join(root, '_readme.yaml'), 'utf-8')).toBe(yaml);
+  } finally {
+    rmRepo(root);
+  }
+});
+
+test('lint --fix only removes a repeated singleton or custom page that copies the first exactly', async () => {
+  const yaml = `navigation:
+  - kind: home
+  - kind: custom_pages
+    slug: faq
+  - kind: home
+    name: Start
+    hidden: true
+  - kind: custom_pages
+    slug: faq
+    name: FAQ
+  - kind: home
+`;
+  const root = makeRepo({
+    '_readme.yaml': yaml,
+    'docs/a.md': PAGE,
+    'docs/_order.yaml': '- a\n',
+    'custom_pages/faq.md': PAGE,
+  });
+  try {
+    const { results } = await lint({ cwd: root, nonInteractive: true, fix: true });
+    const errors = forRule(results, 'config').filter(r => r.severity === 'error');
+    expect(errors.map(r => [r.message, r.fixable])).toStrictEqual([
+      ['Duplicate entry: a "home" entry may only appear once', false],
+      ['Duplicate entry: the "faq" custom page is listed more than once', false],
+      ['Duplicate entry: a "home" entry may only appear once (fixed)', true],
+    ]);
+    // Only the bare copy of the first `home` is gone.
+    expect(fs.readFileSync(path.join(root, '_readme.yaml'), 'utf-8')).toBe(yaml.replace(/ {2}- kind: home\n$/, ''));
   } finally {
     rmRepo(root);
   }

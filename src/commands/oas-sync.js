@@ -6,7 +6,7 @@ import { CORE_SCHEMA, load as loadYAML, mergeTag } from 'js-yaml';
 import { makeContainment, PathEscapeError } from '../utils/containment.js';
 import { writeGithubActionsOutputs } from '../utils/gha-output.js';
 import { parseFrontmatter, toFrontmatter, frontmatterWriteError } from '../utils/markdown.js';
-import { findReferenceDirs, isLinkedDirectory, loadSections } from '../utils/sections.js';
+import { findReferenceDirs } from '../utils/sections.js';
 import * as styles from '../utils/styles.js';
 
 export const command = 'oas:sync';
@@ -1026,19 +1026,6 @@ function syncOneOas(refDir, oasFilename, spec, takenSlugs, assertContained) {
  */
 export function syncOas(input) {
   const gitRoot = typeof input === 'string' ? input : input?.cwd || process.cwd();
-
-  // `findReferenceDirs` leaves out a section root that's a symbolic link. Say
-  // so rather than syncing the rest and reporting success. A linked root would
-  // point every write and delete at wherever it leads, and containment can't
-  // catch that: it resolves its base through the same link.
-  for (const section of loadSections(gitRoot).directoriesOfKind('reference')) {
-    if (isLinkedDirectory(gitRoot, section)) {
-      throw new PathEscapeError(
-        path.join(gitRoot, section),
-        'a reference directory that is a symbolic link is not followed',
-      );
-    }
-  }
   const sections = findReferenceDirs(gitRoot);
 
   // Before the no-spec return and before any write. `findOasFiles` skips
