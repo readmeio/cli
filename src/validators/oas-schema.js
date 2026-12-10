@@ -37,9 +37,8 @@ export async function validateAll(files, gitRoot, { sections } = {}) {
     const raw = fs.readFileSync(filePath, 'utf-8');
 
     try {
-      const normalizer = new OASNormalize(raw, { enablePaths: false });
-      const result = await normalizer.validate({
-        shouldThrowIfInvalid: false,
+      const normalizer = new OASNormalize(raw, {
+        enablePaths: false,
         parser: {
           validate: {
             rules: {
@@ -64,6 +63,7 @@ export async function validateAll(files, gitRoot, { sections } = {}) {
           },
         },
       });
+      const result = await normalizer.validate({ shouldThrowIfInvalid: false });
 
       if (!result.valid) {
         for (const err of result.errors) {

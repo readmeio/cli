@@ -32,7 +32,7 @@ Combines a spec that's split across multiple files (external `$ref`s to partials
 npx @readme/cli oas:bundle path/to/openapi.yaml --out reference/api.json
 ```
 
-Without `--out`, the bundled spec is printed to stdout. The output format follows the `--out` extension (`.yaml`/`.yml` for YAML, JSON otherwise). This command works from any directory, so you can run it in your API's source repo.
+Without `--out`, the bundled spec is printed to stdout. The output format follows the `--out` extension (`.yaml`/`.yml` for YAML, JSON otherwise). This command works from any directory, so you can run it in your API's source repo. Filesystem `$ref`s resolve from the spec file's directory and cannot point outside it.
 
 ### Multiple guides (`_readme.yaml`)
 

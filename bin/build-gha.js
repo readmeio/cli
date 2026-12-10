@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 
-// ncc turns json-schema-ref-parser's variable dynamic import() into an empty
-// async context. That context is the only way the Action reaches
-// node:dns/promises and undici, which the HTTP $ref safety checks need.
-// src/gha.js registers the real modules; this rewrites the empty context to
-// return them instead of throwing MODULE_NOT_FOUND.
+// @apidevtools/json-schema-ref-parser loads Node builtins through a variable
+// dynamic import() so they stay out of browser bundles. ncc rewrites those
+// to createRequire() of the builtin. An empty async context, or a runtime
+// require("undici"), means a public HTTP $ref fails before the spec is checked.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -21,25 +20,19 @@ if (build.status !== 0) process.exit(build.status ?? 1);
 
 const bundlePath = path.join(root, 'dist-gha', 'index.js');
 const source = fs.readFileSync(bundlePath, 'utf8');
-const needle =
-  /function webpackEmptyAsyncContext\(req\) \{\s*\/\/ Here Promise\.resolve\(\)\.then\(\) is used instead of new Promise\(\) to prevent\s*\/\/ uncaught exception popping up in devtools\s*return Promise\.resolve\(\)\.then\(\(\) => \{\s*var e = new Error\("Cannot find module '" \+ req \+ "'"\);\s*e\.code = 'MODULE_NOT_FOUND';\s*throw e;\s*\}\);\s*\}/;
 
-if (!needle.test(source)) {
-  console.error('build:gha: ncc did not emit the expected empty async context. Update the patch in bin/build-gha.js.');
+const required = [
+  'createRequire(import.meta.url)("dns/promises")',
+  'createRequire(import.meta.url)("http")',
+  'createRequire(import.meta.url)("https")',
+];
+const forbidden = ['webpackEmptyAsyncContext', 'eval("require")("undici")', '__readmeGhaDynamicImport'];
+
+const missing = required.filter(snippet => !source.includes(snippet));
+const unexpected = forbidden.filter(snippet => source.includes(snippet));
+if (missing.length > 0 || unexpected.length > 0) {
+  console.error('build:gha: the Action bundle does not wire HTTP $ref checks to Node builtins.');
+  if (missing.length > 0) console.error(`  missing: ${missing.join(', ')}`);
+  if (unexpected.length > 0) console.error(`  unexpected: ${unexpected.join(', ')}`);
   process.exit(1);
 }
-
-const patched = source.replace(
-  needle,
-  `function webpackEmptyAsyncContext(req) {
-	return Promise.resolve().then(() => {
-		const known = globalThis.__readmeGhaDynamicImport;
-		if (known && Object.prototype.hasOwnProperty.call(known, req)) return known[req];
-		var e = new Error("Cannot find module '" + req + "'");
-		e.code = 'MODULE_NOT_FOUND';
-		throw e;
-	});
-}`,
-);
-
-fs.writeFileSync(bundlePath, patched);

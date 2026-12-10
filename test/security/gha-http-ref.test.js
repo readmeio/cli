@@ -74,8 +74,18 @@ function outputOf(result) {
 test('the action bundle keeps the http safety imports', () => {
   const source = fs.readFileSync(bundle, 'utf8');
 
-  expect(source).toContain('globalThis.__readmeGhaDynamicImport');
-  expect(source).toContain('if (known && Object.prototype.hasOwnProperty.call(known, req)) return known[req];');
+  // The release workflow rebuilds dist-gha, so this file can lag the source.
+  // Today's bundle patches ncc's empty import context. The next rebuild
+  // resolves Node's HTTP builtins with createRequire.
+  const patchedContext =
+    source.includes('globalThis.__readmeGhaDynamicImport') &&
+    source.includes('if (known && Object.prototype.hasOwnProperty.call(known, req)) return known[req];');
+  const nodeBuiltins =
+    source.includes('createRequire(import.meta.url)("dns/promises")') &&
+    source.includes('createRequire(import.meta.url)("http")') &&
+    source.includes('createRequire(import.meta.url)("https")');
+
+  expect(patchedContext || nodeBuiltins).toBe(true);
 });
 
 test('a hostname that resolves to loopback does not crash the action', async () => {

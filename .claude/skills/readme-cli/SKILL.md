@@ -36,7 +36,7 @@ Syncs `reference/` directory (and any other reference section declared in `_read
 npx @readme/cli oas:bundle path/to/openapi.yaml --out reference/api.json
 ```
 
-Combines a multi-file spec (external `$ref`s to partials) into one self-contained file. Prints to stdout without `--out`. Output format follows the `--out` extension. Works from any directory, so it can run in the API's source repo before copying into the docs repo.
+Combines a multi-file spec (external `$ref`s to partials) into one self-contained file. Prints to stdout without `--out`. Output format follows the `--out` extension. Works from any directory, so it can run in the API's source repo before copying into the docs repo. Filesystem `$ref`s resolve from the spec file's directory and cannot point outside it.
 
 ### Import
 
