@@ -1,5 +1,11 @@
 # @readme/cli
 
+## 0.6.1
+
+### Patch Changes
+
+- [#76](https://github.com/readmeio/cli/pull/76) [`24a801a`](https://github.com/readmeio/cli/commit/24a801a0d87a231671ac443121d5b7bcc20b5a21) - Add repository metadata to `package.json` so npm's provenance check passes.
+
 ## 0.6.0
 
 ### Minor Changes
