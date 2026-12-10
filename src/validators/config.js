@@ -149,7 +149,7 @@ export function validateAll(_files, gitRoot, { fix, sections = loadSections(gitR
 
   // A directory, slug or singleton is unique across the whole navigation,
   // groups included, not per list.
-  const seen = { directories: new Set(), customPageSlugs: new Set(), singletons: new Set() };
+  const seen = { directories: new Map(), customPageSlugs: new Set(), singletons: new Set() };
 
   config.navigation.forEach((entry, index) => {
     validateEntry(entry, { where: `navigation[${index}]`, index, seen, gitRoot, error, warning });
@@ -284,10 +284,15 @@ function validateEntry(entry, { where, index, group, seen, gitRoot, error, warni
     return;
   }
   if (seen.directories.has(directory)) {
-    error(`Duplicate section: the "${directory}" directory is declared more than once`, repairable({ type: 'remove' }));
+    // Removing this entry is only a repair when the one it duplicates is a
+    // valid section. Otherwise it would delete the entry that works and keep
+    // the one that doesn't.
+    const repair = seen.directories.get(directory) ? repairable({ type: 'remove' }) : undefined;
+    error(`Duplicate section: the "${directory}" directory is declared more than once`, repair);
     return;
   }
-  seen.directories.add(directory);
+  // Whether this entry is a valid section, settled below.
+  seen.directories.set(directory, false);
 
   if (!SECTION_DIRECTORY_REGEX.test(directory)) {
     error(
@@ -303,7 +308,17 @@ function validateEntry(entry, { where, index, group, seen, gitRoot, error, warni
   // `hasOwn`, not a bare lookup: `constructor` is a valid directory name.
   const builtInKind = isBuiltInDirectory(directory) ? BUILT_IN_KINDS[directory] : undefined;
   if (builtInKind !== undefined) {
-    if (kind !== builtInKind) {
+    if (kind === builtInKind) {
+      seen.directories.set(directory, true);
+    } else if (!DIRECTORY_KINDS.includes(builtInKind)) {
+      // `changelogs` and `custom_pages` are built-ins whose entries carry no
+      // directory, so switching the kind would leave an entry ReadMe rejects.
+      error(
+        directory === 'changelogs'
+          ? `Invalid entry: "changelogs" can't be declared with a directory; list it with a "changelog" entry, which takes none (${where})`
+          : `Invalid entry: "custom_pages" can't be declared with a directory; list each page with a "custom_pages" entry and its "slug" (${where})`,
+      );
+    } else {
       error(
         `Invalid kind: the "${directory}" directory must use the "${builtInKind}" kind, not "${kind}"`,
         repairable({ type: 'kind', kind: builtInKind }),
@@ -313,7 +328,9 @@ function validateEntry(entry, { where, index, group, seen, gitRoot, error, warni
   }
   if (!DECLARABLE_KINDS.includes(kind)) {
     error(`Invalid kind: "${directory}" must be one of ${DECLARABLE_KINDS.join(' or ')}, not "${kind}"`);
+    return;
   }
+  seen.directories.set(directory, true);
 }
 
 function strip(results) {

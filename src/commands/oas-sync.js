@@ -361,6 +361,12 @@ function isWithin(baseDir, target) {
  * in-repo half of the run applied. Does not follow links.
  */
 function refuseSymlinks(refDir) {
+  // The section root itself, too. A linked root would point every read, write
+  // and delete at wherever it leads, and containment can't catch that: it
+  // resolves its base through the same link.
+  if (fs.lstatSync(refDir).isSymbolicLink()) {
+    throw new PathEscapeError(refDir, 'a reference directory that is a symbolic link is not followed');
+  }
   const walk = dir => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);

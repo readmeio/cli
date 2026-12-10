@@ -601,3 +601,62 @@ test('directories ReadMe added to its reserved list are refused', async () => {
   const errors = forRule(results, 'config').map(r => r.message);
   expect(errors).toStrictEqual(reserved.map(d => `Reserved directory: "${d}" can't be used as a section`));
 });
+
+test('a built-in that takes no directory is not offered a kind fix that would break the entry', async () => {
+  const yaml = `navigation:
+  - kind: guide
+    directory: custom_pages
+  - kind: guide
+    directory: changelogs
+`;
+  const root = makeRepo({ '_readme.yaml': yaml, 'docs/a.md': PAGE, 'docs/_order.yaml': '- a\n' });
+  try {
+    const { results } = await lint({ cwd: root, nonInteractive: true, fix: true });
+    const errors = forRule(results, 'config').filter(r => r.severity === 'error');
+    expect(errors).toHaveLength(2);
+    expect(errors[0].message).toContain('"custom_pages" entry and its "slug"');
+    expect(errors[1].message).toContain('"changelog" entry, which takes none');
+    expect(errors.some(r => r.fixable)).toBe(false);
+    expect(fs.readFileSync(path.join(root, '_readme.yaml'), 'utf-8')).toBe(yaml);
+  } finally {
+    rmRepo(root);
+  }
+});
+
+test('lint --fix does not remove a valid section because an invalid one came first', async () => {
+  const yaml = `navigation:
+  - kind: recipes
+    directory: sdks
+  - kind: guide
+    directory: sdks
+`;
+  const root = makeRepo({ '_readme.yaml': yaml, 'docs/a.md': PAGE, 'docs/_order.yaml': '- a\n' });
+  try {
+    const { results } = await lint({ cwd: root, nonInteractive: true, fix: true });
+    const errors = forRule(results, 'config').filter(r => r.severity === 'error');
+    expect(errors.map(r => r.message)).toStrictEqual([
+      'Invalid kind: "sdks" must be one of guide or reference, not "recipes"',
+      'Duplicate section: the "sdks" directory is declared more than once',
+    ]);
+    expect(errors.some(r => r.fixable)).toBe(false);
+    expect(fs.readFileSync(path.join(root, '_readme.yaml'), 'utf-8')).toBe(yaml);
+    expect(loadSections(root).kindOf('sdks')).toBe('guide');
+  } finally {
+    rmRepo(root);
+  }
+});
+
+test('oas:sync and lint --fix refuse a declared reference section that is itself a symlink', async () => {
+  const outside = makeRepo({ 'partner.json': SPEC });
+  const root = makeRepo({ '_readme.yaml': README_YAML, 'docs/a.md': PAGE, 'docs/_order.yaml': '- a\n' });
+  try {
+    fs.symlinkSync(outside, path.join(root, 'apis'));
+
+    expect(() => syncOas(root)).toThrow(/symbolic link/);
+    await lint({ cwd: root, nonInteractive: true, fix: true });
+    expect(fs.readdirSync(outside)).toStrictEqual(['partner.json']);
+  } finally {
+    rmRepo(root);
+    rmRepo(outside);
+  }
+});
