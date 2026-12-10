@@ -64,6 +64,12 @@ jobs:
           mkdir -p reference
           cp oas-examples-repo/3.1/json/petstore.json reference/petstore.json
 
+      # GitHub Actions does not run `pre` for a local action (`uses: ./`).
+      # The committed bundle imports @readme/markdown, which src/gha-pre.js
+      # installs before the action's main step.
+      - name: Install the action's external dependency
+        run: node src/gha-pre.js
+
       - name: Run `oas:validate`
         uses: ./
         with:
