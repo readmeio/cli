@@ -33,6 +33,25 @@ export function changelogSection(markdown, version) {
   return lines.slice(start, end).join('\n').trim();
 }
 
+/**
+ * Release notes for `version` from the changelog at the release commit.
+ * Versions before the changesets cutover were released from commits without a
+ * `CHANGELOG.md`, so a missing file falls back to a generic note.
+ *
+ * @param {string} version
+ * @param {() => string} readChangelog
+ */
+export function releaseNotes(version, readChangelog) {
+  let changelog = '';
+  try {
+    changelog = readChangelog();
+  } catch {
+    // No changelog at this commit.
+  }
+
+  return changelogSection(changelog, version) || `Release ${version}`;
+}
+
 function releaseExists(tag) {
   try {
     execFileSync('gh', ['release', 'view', tag], { stdio: 'ignore' });
@@ -47,7 +66,7 @@ function releaseExists(tag) {
  * @param {string} file
  */
 function fileAt(commit, file) {
-  return execFileSync('git', ['show', `${commit}:${file}`], { encoding: 'utf8' });
+  return execFileSync('git', ['show', `${commit}:${file}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
 }
 
 function main() {
@@ -60,12 +79,14 @@ function main() {
 
   const tag = `v${version}`;
 
-  if (releaseExists(tag)) {
-    console.log(`Release ${tag} already exists`);
+  // Releases through 0.5.0 were created under the unprefixed tag.
+  const existing = [tag, version].find(releaseExists);
+  if (existing) {
+    console.log(`Release ${existing} already exists`);
     return;
   }
 
-  const notes = changelogSection(fileAt(commit, 'CHANGELOG.md'), version) || `Release ${version}`;
+  const notes = releaseNotes(version, () => fileAt(commit, 'CHANGELOG.md'));
   const notesPath = path.join(mkdtempSync(path.join(tmpdir(), 'cli-release-')), 'notes.md');
   writeFileSync(notesPath, `${notes}\n`);
 

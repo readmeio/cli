@@ -203,7 +203,8 @@ function releaseStillNeeded(plan, ref, version, commit) {
       commit,
       hasVersionTag: tags[version] !== '',
       hasPrefixedTag: tags[`v${version}`] !== '',
-      hasRelease: githubReleaseExists(`v${version}`),
+      // Releases through 0.5.0 were created under the unprefixed tag.
+      hasRelease: githubReleaseExists(`v${version}`) || githubReleaseExists(version),
       ...(major
         ? { majorTag: describeRemoteMajorTag(remoteCommit, remoteCommit ? packageVersionAt(remoteCommit) : '') }
         : {}),
