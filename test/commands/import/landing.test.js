@@ -28,6 +28,7 @@ function mockLandingFetch(routes) {
 
 test('parseMetaRefreshTarget resolves relative, quoted, and entity-encoded targets', () => {
   const base = 'https://example.com/docs/guides/';
+
   expect(parseMetaRefreshTarget('<meta http-equiv="refresh" content="0;url=/docs/guides/intro">', base)).toBe(
     'https://example.com/docs/guides/intro',
   );
@@ -44,6 +45,7 @@ test('parseMetaRefreshTarget resolves relative, quoted, and entity-encoded targe
 
 test('parseHtmlCanonical resolves relative and entity-encoded hrefs', () => {
   const base = 'https://example.com/docs/guides/';
+
   expect(parseHtmlCanonical('<link rel="canonical" href="/docs/guides/intro">', base)).toBe(
     'https://example.com/docs/guides/intro',
   );
@@ -97,6 +99,7 @@ test('injectSectionLandingPages skips client-redirect stub landings via meta ref
   };
 
   await injectSectionLandingPages(organized, 'https://example.com/docs');
+
   expect(organized.categories[0].pages.map(p => p.url)).toStrictEqual([
     'https://example.com/docs/guides/intro',
     'https://example.com/docs/guides/install',
@@ -122,6 +125,7 @@ test('injectSectionLandingPages skips landings whose canonical points at a known
   };
 
   await injectSectionLandingPages(organized, 'https://example.com/docs');
+
   expect(organized.categories[0].pages).toHaveLength(2);
 });
 
@@ -145,6 +149,7 @@ test('injectSectionLandingPages skips landings that HTTP-redirect onto a known c
   };
 
   await injectSectionLandingPages(organized, 'https://example.com/docs');
+
   expect(organized.categories[0].pages).toHaveLength(2);
 });
 
@@ -171,6 +176,7 @@ test('injectSectionLandingPages does not probe the import base or categories wit
   };
 
   await injectSectionLandingPages(organized, 'https://example.com/docs');
+
   expect(seen).toStrictEqual([]);
   expect(organized.categories[0].pages).toHaveLength(2);
   expect(organized.categories[1].pages).toHaveLength(1);
@@ -201,6 +207,7 @@ test('injectSectionLandingPages ignores 404s and fetch failures', async () => {
   };
 
   await injectSectionLandingPages(organized, 'https://example.com/docs');
+
   expect(organized.categories[0].pages).toHaveLength(2);
   expect(organized.categories[1].pages).toHaveLength(2);
 });

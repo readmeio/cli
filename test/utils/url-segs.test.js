@@ -117,6 +117,7 @@ describe('#normalizePath()', () => {
     const a = normalizePath('https://plaid.com/docs/account/index.html.md');
     const b = normalizePath('https://plaid.com/docs/account/index.html');
     const c = normalizePath('https://plaid.com/docs/account/index');
+
     expect(a).toBe(b);
     expect(b).toBe(c);
   });
@@ -124,11 +125,13 @@ describe('#normalizePath()', () => {
   it('normalizePath: trailing slash and bare path produce same key', () => {
     const a = normalizePath('https://example.com/docs/foo/');
     const b = normalizePath('https://example.com/docs/foo');
+
     expect(a).toBe(b);
   });
 
   it('normalizePath: index variants and bare path produce same key', () => {
     const bare = normalizePath('https://example.com/docs/get-started');
+
     expect(normalizePath('https://example.com/docs/get-started/')).toBe(bare);
     expect(normalizePath('https://example.com/docs/get-started/index.html')).toBe(bare);
     expect(normalizePath('https://example.com/docs/get-started/index.htm')).toBe(bare);
@@ -174,6 +177,7 @@ describe('#llmsPageDedupeKey()', () => {
 
   it('llmsPageDedupeKey: collapses doc URL spellings for the same page', () => {
     const bare = llmsPageDedupeKey('https://example.com/docs/get-started');
+
     expect(llmsPageDedupeKey('https://example.com/docs/get-started.md')).toBe(bare);
     expect(llmsPageDedupeKey('https://example.com/docs/get-started.txt')).toBe(bare);
     expect(llmsPageDedupeKey('https://example.com/docs/get-started/index.html')).toBe(bare);

@@ -55,6 +55,7 @@ test('bundles external YAML and JSON partials into one document with only intern
     expect(spec.components.schemas.Pet).toStrictEqual(JSON.parse(PET_PARTIAL));
 
     const refs = collectRefs(spec);
+
     expect(refs.every(r => r.startsWith('#/'))).toBe(true, `expected only internal refs, got ${refs.join(', ')}`);
     expect(refs).toContain('#/components/schemas/Pet', 'cross-file ref should be rewritten to an internal pointer');
   } finally {
@@ -67,6 +68,7 @@ test('resolves relative partials against the spec file, not the working director
   try {
     // cwd is the repo root; the spec lives in specs/ and its refs are relative to specs/.
     const spec = await bundleOas({ file: 'specs/openapi.yaml', cwd: root });
+
     expect(spec.paths['/pets'].get.operationId).toBe('listPets');
   } finally {
     rmRepo(root);
@@ -77,9 +79,11 @@ test('writeBundle writes JSON by default and creates parent directories', async 
   const root = makeRepo(MULTI_FILE);
   try {
     const { outPath } = await writeBundle({ file: 'specs/openapi.yaml', out: 'reference/api.json', cwd: root });
+
     expect(outPath).toBe(path.join(root, 'reference/api.json'));
 
     const written = JSON.parse(fs.readFileSync(outPath, 'utf-8'));
+
     expect(written.info.title).toBe('Pets');
     expect(collectRefs(written).some(r => !r.startsWith('#/'))).toBe(false);
   } finally {
@@ -93,6 +97,7 @@ test('writeBundle serializes as YAML when the output path ends in .yaml', async 
     const { outPath } = await writeBundle({ file: 'specs/openapi.yaml', out: 'reference/api.yaml', cwd: root });
 
     const raw = fs.readFileSync(outPath, 'utf-8');
+
     expect(raw.startsWith('openapi: 3.0.0')).toBe(true, `expected YAML output, got:\n${raw.slice(0, 80)}`);
     expect(raw).toContain("$ref: '#/components/schemas/Pet'");
   } finally {

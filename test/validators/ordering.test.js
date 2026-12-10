@@ -14,6 +14,7 @@ test('stale and index entries in _order.yaml are flagged', () => {
   });
   try {
     const res = validateAll(collectFiles(root), root, {});
+
     expect(
       res.some(r => r.message.includes('Stale entry: "ghost"')),
       'flags ghost',
@@ -36,6 +37,7 @@ test('--fix removes stale and index entries', () => {
   try {
     validateAll(collectFiles(root), root, { fix: true });
     const after = fs.readFileSync(path.join(root, 'docs/_order.yaml'), 'utf-8').trim();
+
     expect(after).toBe('- foo');
   } finally {
     rmRepo(root);
@@ -50,6 +52,7 @@ test('--fix removals preserve comments and blank lines', () => {
   try {
     validateAll(collectFiles(root), root, { fix: true });
     const after = fs.readFileSync(path.join(root, 'docs/_order.yaml'), 'utf-8');
+
     expect(after).toBe('# getting started\n- foo\n\n# stale below\n');
   } finally {
     rmRepo(root);
@@ -63,6 +66,7 @@ test('entries with inline comments are matched and preserved', () => {
   });
   try {
     const res = validateAll(collectFiles(root), root, {});
+
     expect(!res.some(r => r.message.includes('Stale entry: "overview"')), 'commented entry is not stale').toBe(true);
     expect(
       res.some(r => r.message.includes('Stale entry: "ghost"')),
@@ -71,6 +75,7 @@ test('entries with inline comments are matched and preserved', () => {
 
     validateAll(collectFiles(root), root, { fix: true });
     const after = fs.readFileSync(path.join(root, 'docs/_order.yaml'), 'utf-8');
+
     expect(after).toBe('- overview # keep this first\n');
   } finally {
     rmRepo(root);
@@ -87,6 +92,7 @@ test('--fix adds missing entries in sorted order', () => {
   try {
     validateAll(collectFiles(root), root, { fix: true });
     const after = fs.readFileSync(path.join(root, 'docs/_order.yaml'), 'utf-8');
+
     expect(after).toBe('- c\n- a\n- b\n');
   } finally {
     rmRepo(root);
@@ -100,6 +106,7 @@ test('stale entries are caught in reference too', () => {
   });
   try {
     const res = validateAll(collectFiles(root), root, {});
+
     expect(res.some(r => r.message.includes('Stale entry: "deleted-op"'))).toBe(true);
   } finally {
     rmRepo(root);
@@ -115,6 +122,7 @@ test('--fix adds a file missing from _order.yaml', () => {
   try {
     validateAll(collectFiles(root), root, { fix: true });
     const after = fs.readFileSync(path.join(root, 'docs/_order.yaml'), 'utf-8');
+
     expect(after).toMatch(/- bar/);
     expect(after).toMatch(/- foo/);
   } finally {
@@ -129,6 +137,7 @@ test('a folder entry with no markdown children is not flagged stale', () => {
   });
   try {
     const res = validateAll(collectFiles(root), root, {});
+
     expect(
       !res.some(r => /Stale entry: "sub"/.test(r.message)),
       'a subfolder with no .md children still counts as on-disk',
