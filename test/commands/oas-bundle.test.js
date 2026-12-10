@@ -113,6 +113,27 @@ test('rejects with a clear error when a referenced partial is missing', async ()
   }
 });
 
+test('rejects a $ref that leaves the spec file directory', async () => {
+  const root = makeRepo({
+    'secret.json': JSON.stringify({ type: 'string' }),
+    'specs/openapi.yaml': `openapi: 3.0.0
+info: { title: Pets, version: '1.0' }
+paths: {}
+components:
+  schemas:
+    Secret:
+      $ref: '../secret.json'
+`,
+  });
+  try {
+    await expect(() => bundleOas({ file: 'specs/openapi.yaml', cwd: root })).rejects.toThrow(
+      /outside the allowed directory/,
+    );
+  } finally {
+    rmRepo(root);
+  }
+});
+
 test('rejects when the spec file does not exist', async () => {
   const root = makeRepo({});
   try {

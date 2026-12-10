@@ -71,10 +71,13 @@ function outputOf(result) {
   return `${result.stdout || ''}\n${result.stderr || ''}`;
 }
 
-test('the action bundle keeps the http safety imports', () => {
+test('the action bundle resolves HTTP $ref builtins from Node', () => {
   const source = fs.readFileSync(bundle, 'utf8');
-  expect(source).toContain('globalThis.__readmeGhaDynamicImport');
-  expect(source).toContain('if (known && Object.prototype.hasOwnProperty.call(known, req)) return known[req];');
+  expect(source).toContain('createRequire(import.meta.url)("dns/promises")');
+  expect(source).toContain('createRequire(import.meta.url)("http")');
+  expect(source).toContain('createRequire(import.meta.url)("https")');
+  expect(source).not.toContain('webpackEmptyAsyncContext');
+  expect(source).not.toContain('eval("require")("undici")');
 });
 
 test('a hostname that resolves to loopback does not crash the action', async () => {

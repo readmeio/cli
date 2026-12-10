@@ -105,11 +105,11 @@ export async function validateOas({ cwd, dereference = false } = {}) {
 
     let normalizerResult;
     try {
-      const normalizer = new OASNormalize(raw, { enablePaths: false });
-      normalizerResult = await normalizer.validate({
-        shouldThrowIfInvalid: false,
+      const normalizer = new OASNormalize(raw, {
+        enablePaths: false,
         parser: { validate: { rules: RULES } },
       });
+      normalizerResult = await normalizer.validate({ shouldThrowIfInvalid: false });
     } catch (err) {
       const errors = [{ message: err.message || String(err) }];
       results.push({ filename, title, version, opCount, errors, warnings: [], valid: false });
@@ -123,7 +123,7 @@ export async function validateOas({ cwd, dereference = false } = {}) {
     if (dereference) {
       try {
         const normalizer = new OASNormalize(raw, { enablePaths: false });
-        await normalizer.deref();
+        await normalizer.dereference();
       } catch (err) {
         const msg = err.message || String(err);
         errors.push({ message: `Dereference failed: ${msg}` });
