@@ -14,6 +14,7 @@ import {
   SINGLETON_KINDS,
   UNGROUPABLE_KINDS,
   isBuiltInDirectory,
+  isLinkedDirectory,
   loadSections,
   parseConfig,
 } from '../utils/sections.js';
@@ -114,6 +115,17 @@ export function validateAll(_files, gitRoot, { fix, sections = loadSections(gitR
         ? `Undeclared section: "${directory}" has an _order.yaml but isn't declared in ${CONFIG_FILE}, so ReadMe will ignore it`
         : `Undeclared section: "${directory}" has an _order.yaml but there's no ${CONFIG_FILE} declaring it, so ReadMe will ignore it`,
     });
+  }
+
+  for (const directory of sections.directories()) {
+    if (isLinkedDirectory(gitRoot, directory)) {
+      results.push({
+        file: directory,
+        rule: name,
+        severity: 'error',
+        message: `Linked section: "${directory}" is a symbolic link, which isn't followed, so nothing in it is checked`,
+      });
+    }
   }
 
   if (!sections.exists) return results;
@@ -284,15 +296,18 @@ function validateEntry(entry, { where, index, group, seen, gitRoot, error, warni
     return;
   }
   if (seen.directories.has(directory)) {
-    // Removing this entry is only a repair when the one it duplicates is a
-    // valid section. Otherwise it would delete the entry that works and keep
-    // the one that doesn't.
-    const repair = seen.directories.get(directory) ? repairable({ type: 'remove' }) : undefined;
+    // Removing this entry is only a repair when it repeats a valid entry word
+    // for word. Otherwise it would delete the entry that works and keep the
+    // one that doesn't, or throw away a kind or name that was meant.
+    const earlier = seen.directories.get(directory);
+    const repair =
+      earlier.valid && isDeepStrictEqual(entry, earlier.entry) ? repairable({ type: 'remove' }) : undefined;
     error(`Duplicate section: the "${directory}" directory is declared more than once`, repair);
     return;
   }
   // Whether this entry is a valid section, settled below.
-  seen.directories.set(directory, false);
+  const claim = { valid: false, entry };
+  seen.directories.set(directory, claim);
 
   if (!SECTION_DIRECTORY_REGEX.test(directory)) {
     error(
@@ -309,7 +324,7 @@ function validateEntry(entry, { where, index, group, seen, gitRoot, error, warni
   const builtInKind = isBuiltInDirectory(directory) ? BUILT_IN_KINDS[directory] : undefined;
   if (builtInKind !== undefined) {
     if (kind === builtInKind) {
-      seen.directories.set(directory, true);
+      claim.valid = true;
     } else if (!DIRECTORY_KINDS.includes(builtInKind)) {
       // `changelogs` and `custom_pages` are built-ins whose entries carry no
       // directory, so switching the kind would leave an entry ReadMe rejects.
@@ -330,7 +345,7 @@ function validateEntry(entry, { where, index, group, seen, gitRoot, error, warni
     error(`Invalid kind: "${directory}" must be one of ${DECLARABLE_KINDS.join(' or ')}, not "${kind}"`);
     return;
   }
-  seen.directories.set(directory, true);
+  claim.valid = true;
 }
 
 function strip(results) {

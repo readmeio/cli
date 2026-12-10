@@ -269,7 +269,7 @@ navigation:
     name: SDKs
   - kind: guide
     directory: sdks
-    name: SDKs again
+    name: SDKs
   - kind: home
   - kind: custom_pages
     slug: 404
@@ -653,10 +653,41 @@ test('oas:sync and lint --fix refuse a declared reference section that is itself
     fs.symlinkSync(outside, path.join(root, 'apis'));
 
     expect(() => syncOas(root)).toThrow(/symbolic link/);
-    await lint({ cwd: root, nonInteractive: true, fix: true });
+    const { results } = await lint({ cwd: root, nonInteractive: true, fix: true });
     expect(fs.readdirSync(outside)).toStrictEqual(['partner.json']);
+
+    // Nothing behind the link is read, and the link itself is reported.
+    expect(results.some(r => r.file.startsWith('apis/') || r.message.includes('Partner'))).toBe(false);
+    const linked = forRule(results, 'config').filter(r => r.file === 'apis');
+    expect(linked).toHaveLength(1);
+    expect(linked[0].severity).toBe('error');
+    expect(linked[0].message).toContain('symbolic link');
+
+    const validated = await validateOas({ cwd: root });
+    expect(JSON.stringify(validated)).not.toContain('partner.json');
   } finally {
     rmRepo(root);
     rmRepo(outside);
+  }
+});
+
+test('lint --fix only removes a duplicate section that repeats an earlier one exactly', async () => {
+  const yaml = `navigation:
+  - kind: guide
+    directory: apis
+  - kind: reference
+    directory: apis
+    name: Public API
+`;
+  const root = makeRepo({ '_readme.yaml': yaml, 'docs/a.md': PAGE, 'docs/_order.yaml': '- a\n' });
+  try {
+    const { results } = await lint({ cwd: root, nonInteractive: true, fix: true });
+    const errors = forRule(results, 'config').filter(r => r.severity === 'error');
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).toBe('Duplicate section: the "apis" directory is declared more than once');
+    expect(errors[0].fixable).toBe(false);
+    expect(fs.readFileSync(path.join(root, '_readme.yaml'), 'utf-8')).toBe(yaml);
+  } finally {
+    rmRepo(root);
   }
 });
