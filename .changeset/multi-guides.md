@@ -2,4 +2,4 @@
 '@readme/cli': minor
 ---
 
-Support projects with multiple guides. Sections declared in `_readme.yaml`, including those inside a navigation `group`, are linted like the built-in section of their kind, and `oas:sync` and `oas:validate` cover every declared reference section. `lint` also checks `_readme.yaml` itself, and `lint --fix` repairs what it safely can.
+Added support for multiple guides. Sections declared in `_readme.yaml` are now linted, `oas:sync` and `oas:validate` run against every reference section instead of only `reference/`, and `lint` validates `_readme.yaml` itself.
