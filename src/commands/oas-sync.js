@@ -1028,6 +1028,19 @@ export function syncOas(input) {
   const gitRoot = typeof input === 'string' ? input : input?.cwd || process.cwd();
   const sections = findReferenceDirs(gitRoot);
 
+  // A section directory that's a symlink is followed, as long as it leads
+  // somewhere inside the repo. One that leads out of it is refused before
+  // anything is synced: `makeContainment` resolves its base through the same
+  // link, so it would allow every write and delete at the far end.
+  const rootReal = fs.realpathSync(gitRoot);
+  for (const section of sections) {
+    const refDir = path.join(gitRoot, section);
+    const rel = path.relative(rootReal, fs.realpathSync(refDir));
+    if (rel === '' || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      throw new PathEscapeError(refDir, 'the reference directory leads outside the repository');
+    }
+  }
+
   // Before the no-spec return and before any write. `findOasFiles` skips
   // symlink specs, so a reference/ whose only spec is a link would otherwise
   // report success and leave pages unsynced. Refusing first also keeps a later

@@ -733,3 +733,24 @@ navigation:
     rmRepo(root);
   }
 });
+
+test('oas:sync refuses a reference section that links outside the repo, and follows one that stays inside', () => {
+  const outside = makeRepo({ 'partner.json': SPEC });
+  const root = makeRepo({ '_readme.yaml': README_YAML, 'reference/partner.json': SPEC, 'specs/partner.json': SPEC });
+  try {
+    fs.symlinkSync(outside, path.join(root, 'apis'));
+    expect(() => syncOas(root)).toThrow(/leads outside the repository/);
+    // Refused before any section was synced, `reference/` included.
+    expect(fs.readdirSync(outside)).toStrictEqual(['partner.json']);
+    expect(fs.readdirSync(path.join(root, 'reference'))).toStrictEqual(['partner.json']);
+
+    fs.unlinkSync(path.join(root, 'apis'));
+    fs.symlinkSync(path.join(root, 'specs'), path.join(root, 'apis'));
+    const results = syncOas(root);
+    expect(results.map(r => r.section)).toStrictEqual(['reference', 'apis']);
+    expect(fs.readdirSync(path.join(root, 'specs')).length).toBeGreaterThan(1);
+  } finally {
+    rmRepo(root);
+    rmRepo(outside);
+  }
+});
