@@ -700,3 +700,36 @@ test('lint --fix only removes a repeated singleton or custom page that copies th
     rmRepo(root);
   }
 });
+
+test('lint --fix leaves a number that comes from a YAML alias alone, and still repairs the rest', async () => {
+  const root = makeRepo({
+    '_readme.yaml': `appearance:
+  year: &year 2026
+navigation:
+  - kind: guide
+    directory: *year
+  - kind: guide
+    directory: 2025
+`,
+    'docs/a.md': PAGE,
+    'docs/_order.yaml': '- a\n',
+  });
+  try {
+    const { results } = await lint({ cwd: root, nonInteractive: true, fix: true });
+    const errors = forRule(results, 'config').filter(r => r.severity === 'error');
+    expect(errors.map(r => [r.message, r.fixable])).toStrictEqual([
+      ['Invalid directory: 2026 must be wrapped in quotes to be used as a directory (navigation[0])', false],
+      ['Invalid directory: 2025 must be wrapped in quotes to be used as a directory (navigation[1]) (fixed)', true],
+    ]);
+    expect(fs.readFileSync(path.join(root, '_readme.yaml'), 'utf-8')).toBe(`appearance:
+  year: &year 2026
+navigation:
+  - kind: guide
+    directory: *year
+  - kind: guide
+    directory: "2025"
+`);
+  } finally {
+    rmRepo(root);
+  }
+});

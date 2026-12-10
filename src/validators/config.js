@@ -386,19 +386,35 @@ function locateEntries(lines) {
   });
 }
 
+// A number or boolean written out as itself: no alias, tag or quotes.
+const PLAIN_SCALAR = /^[\w.+-]+$/;
+
+/** The line of `key` inside one entry, split around its value, or null. */
+function matchValue(lines, { from, to }, key) {
+  const pattern = new RegExp(`^(\\s*(?:-\\s+)?${key}:\\s+)(\\S+)(\\s*(?:\\s#.*)?)$`);
+  for (let i = from; i < to; i++) {
+    const match = lines[i].match(pattern);
+    if (match) return { i, match };
+  }
+  return null;
+}
+
+/** The value of `key` inside one entry, as typed, or undefined. */
+function readValue(lines, range, key) {
+  return matchValue(lines, range, key)?.match[2];
+}
+
 /**
  * Rewrite the value of `key` inside one entry, keeping any trailing comment.
  * Returns undefined when the entry has no such line.
  */
-function rewriteValue(lines, { from, to }, key, rewrite) {
-  const pattern = new RegExp(`^(\\s*(?:-\\s+)?${key}:\\s+)(\\S+)(\\s*(?:\\s#.*)?)$`);
-  for (let i = from; i < to; i++) {
-    const match = lines[i].match(pattern);
-    if (!match) continue;
-    const value = rewrite(match[2]);
-    lines[i] = `${match[1]}${value.text}${match[3]}`;
-    return value.parsed;
-  }
+function rewriteValue(lines, range, key, rewrite) {
+  const found = matchValue(lines, range, key);
+  if (!found) return undefined;
+  const { i, match } = found;
+  const value = rewrite(match[2]);
+  lines[i] = `${match[1]}${value.text}${match[3]}`;
+  return value.parsed;
 }
 
 /**
@@ -427,8 +443,10 @@ function applyFixes(results, gitRoot, config) {
 
   const expected = structuredClone(config);
   const removed = new Set();
+  const applied = [];
 
-  for (const { _fix: repair } of repairs) {
+  for (const result of repairs) {
+    const { _fix: repair } = result;
     const entry = expected.navigation[repair.index];
     const range = entries[repair.index];
 
@@ -436,14 +454,22 @@ function applyFixes(results, gitRoot, config) {
       removed.add(repair.index);
     } else if (repair.type === 'quote') {
       // Quote what was typed, not the number YAML made of it (`007`, `1e3`).
-      const parsed = rewriteValue(lines, range, repair.key, raw => ({ text: `"${raw}"`, parsed: raw }));
-      if (parsed === undefined) return;
-      entry[repair.key] = parsed;
+      // That's only right when what was typed is the number itself. An alias
+      // (`*year`) would be quoted as its own name, so it's left for a hand edit.
+      const raw = readValue(lines, range, repair.key);
+      if (raw === undefined) return;
+      if (!PLAIN_SCALAR.test(raw)) {
+        result.fixable = false;
+        continue;
+      }
+      rewriteValue(lines, range, repair.key, () => ({ text: `"${raw}"` }));
+      entry[repair.key] = raw;
     } else if (repair.type === 'kind') {
       const parsed = rewriteValue(lines, range, 'kind', () => ({ text: repair.kind, parsed: repair.kind }));
       if (parsed === undefined) return;
       entry.kind = parsed;
     }
+    applied.push(result);
   }
 
   // Bottom up, so the ranges above a removal still point at the right lines.
@@ -456,5 +482,5 @@ function applyFixes(results, gitRoot, config) {
   if (!isDeepStrictEqual(parseConfig(fixed).config, expected)) return;
 
   fs.writeFileSync(configPath, fixed);
-  for (const r of repairs) r.message += ' (fixed)';
+  for (const r of applied) r.message += ' (fixed)';
 }
