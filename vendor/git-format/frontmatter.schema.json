@@ -36,7 +36,11 @@
                   "properties": {
                     "file": { "type": "string" },
                     "operationId": { "type": "string" },
-                    "webhook": { "type": ["boolean", "null"] }
+                    "webhook": { "type": ["boolean", "null"] },
+                    "asyncapi": {
+                      "type": ["boolean", "null"],
+                      "description": "Set on pages generated from an AsyncAPI operation, which have the `asyncapi` page type."
+                    }
                   },
                   "required": ["file", "operationId"]
                 },
@@ -93,7 +97,42 @@
     "core": {
       "title": "Core properties that are available on all file types.",
       "type": "object",
-      "properties": { "hidden": { "type": ["boolean", "null"] }, "title": { "type": "string" } }
+      "properties": {
+        "access": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "audiences": {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      { "type": "string", "enum": ["authenticated", "teammates", "editors", "admins"] },
+                      { "type": "string", "pattern": "^aud_[a-z0-9]{6,32}$" }
+                    ],
+                    "description": "A built-in audience, or a custom audience id defined in ReadMe."
+                  },
+                  "maxItems": 20,
+                  "description": "Readers must be in at least one of these audiences. Empty or missing means everyone."
+                },
+                "readers": {
+                  "type": "string",
+                  "enum": ["everyone", "humans", "agents"],
+                  "description": "Whether humans, AI agents or both can read. Defaults to `everyone`."
+                },
+                "cascade": {
+                  "type": "boolean",
+                  "description": "Whether subpages follow this rule. Defaults to `true`."
+                }
+              }
+            },
+            { "type": "null" }
+          ],
+          "description": "Who can read the page. Independent of `hidden`, which only takes it off the navigation."
+        },
+        "hidden": { "type": ["boolean", "null"] },
+        "title": { "type": "string" }
+      }
     },
     "metadata": {
       "title": "Properties that control file metadata.",
