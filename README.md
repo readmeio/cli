@@ -48,12 +48,17 @@ navigation:
     name: SDKs
   - kind: reference
     directory: reference
-  - kind: reference
-    directory: partner-api
-    name: Partner API
+  - kind: group
+    name: Partners
+    children:
+      - kind: reference
+        directory: partner-api
+        name: Partner API
+      - kind: url
+        url: /partners/status
 ```
 
-The CLI reads this file and treats each declared section like the built-in one of its kind: `lint` checks `sdks/` the way it checks `docs/`, and `oas:sync` and `oas:validate` cover the specs in `partner-api/` as well as `reference/`. `lint` also checks the file itself: ReadMe ignores a `_readme.yaml` it can't make sense of, so anything invalid in it is an error. `lint --fix` repairs what it safely can (an unquoted number used as a directory, a built-in directory with the wrong kind, an entry listed twice).
+The CLI reads this file and treats each declared section like the built-in one of its kind, including sections inside a `group`: `lint` checks `sdks/` the way it checks `docs/`, and `oas:sync` and `oas:validate` cover the specs in `partner-api/` as well as `reference/`. `lint` also checks the file itself. ReadMe ignores the whole navigation when an entry in it is invalid, so those problems are errors. The `appearance` and `reference` settings that ReadMe stores in the same file are left alone, and an unrecognized top-level key is a warning, since ReadMe skips it and keeps the rest. `lint --fix` repairs what it safely can in top-level entries (an unquoted number used as a directory, a built-in directory with the wrong kind, an entry listed twice).
 
 The file is optional. If your repo doesn't have one, nothing changes: the CLI works with the built-in sections, same as always.
 

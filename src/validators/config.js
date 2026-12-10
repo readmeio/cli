@@ -7,9 +7,12 @@ import {
   CONFIG_FILE,
   DECLARABLE_KINDS,
   DIRECTORY_KINDS,
+  GROUP_KIND,
   RESERVED_DIRECTORIES,
   SECTION_DIRECTORY_REGEX,
+  SETTINGS_KEYS,
   SINGLETON_KINDS,
+  UNGROUPABLE_KINDS,
   isBuiltInDirectory,
   loadSections,
   parseConfig,
@@ -21,11 +24,16 @@ export const name = 'config';
 const COMMON_KEYS = ['kind', 'name', 'hidden', 'icon'];
 // The fields that say what an entry points at. Each belongs to certain kinds.
 const TARGET_KEYS = ['directory', 'slug', 'url'];
+// Fields that belong to one kind alone, beyond its target.
+const KIND_KEYS = { url: ['new_tab'], [GROUP_KIND]: ['children'] };
 // Custom pages are markdown or raw HTML.
 const CUSTOM_PAGE_EXTENSIONS = ['md', 'mdx', 'html'];
-const KNOWN_KINDS = [...DIRECTORY_KINDS, ...SINGLETON_KINDS, 'custom_pages', 'url'];
-// What happens to a file ReadMe can't make sense of.
-const IGNORED = 'ReadMe ignores the whole file because of it';
+const KNOWN_KINDS = [...DIRECTORY_KINDS, ...SINGLETON_KINDS, 'custom_pages', 'url', GROUP_KIND];
+// A path on the site, or an http(s) or mailto link. ReadMe refuses any other
+// scheme, `javascript:` included, since the hub renders the entry as a link.
+const NAVIGATION_URL_REGEX = /^(\/|https?:|mailto:)/i;
+// What happens to a navigation ReadMe can't make sense of.
+const IGNORED = 'ReadMe ignores the whole navigation because of it';
 
 function targetKeyFor(kind) {
   if (DIRECTORY_KINDS.includes(kind)) return 'directory';
@@ -34,12 +42,8 @@ function targetKeyFor(kind) {
   return null;
 }
 
-function isAbsoluteUrl(value) {
-  try {
-    return Boolean(new URL(value).protocol);
-  } catch {
-    return false;
-  }
+function isPresent(value) {
+  return value !== undefined && value !== null;
 }
 
 /**
@@ -67,7 +71,7 @@ function findUndeclaredSections(gitRoot, sections) {
 
 /**
  * Validate `_readme.yaml`, the optional file that declares a project's
- * navigation and any sections beyond the built-in ones.
+ * navigation, any sections beyond the built-in ones, and some of its settings.
  *
  * A repo without the file is fine: it's how every repo looked before multiple
  * guides, and ReadMe falls back to the built-in sections.
@@ -77,13 +81,16 @@ function findUndeclaredSections(gitRoot, sections) {
  * reserved or duplicated directory, a built-in declared as the wrong kind), so
  * this is the only place they get caught.
  *
- * ReadMe ignores the whole file when it holds a property or kind it doesn't
- * recognize, and falls back to the built-in sections. That silently drops every
- * section the file declares, so those are errors here too.
+ * ReadMe reads each top-level key on its own. A `navigation` entry with a kind
+ * or property it doesn't recognize costs the whole navigation, which silently
+ * drops every section the file declares, so those are errors. A top-level key
+ * it doesn't recognize is skipped and the rest of the file still applies, so
+ * that's a warning.
  *
  * With `fix`, the problems that have one obvious repair are repaired in place:
  * an unquoted number used as a directory or slug, a built-in directory declared
- * with the wrong kind, and an entry listed twice.
+ * with the wrong kind, and an entry listed twice. Only top-level entries are
+ * repaired; the same problems inside a group are reported for a hand edit.
  */
 export function validateAll(_files, gitRoot, { fix, sections = loadSections(gitRoot) } = {}) {
   const results = [];
@@ -119,13 +126,19 @@ export function validateAll(_files, gitRoot, { fix, sections = loadSections(gitR
   const { config } = sections;
 
   for (const key of Object.keys(config)) {
-    if (key !== 'navigation') {
-      error(`Unknown property: "${key}" isn't a ${CONFIG_FILE} property (${IGNORED})`);
+    if (key === 'navigation') continue;
+    if (SETTINGS_KEYS.includes(key)) {
+      const value = config[key];
+      if (isPresent(value) && (typeof value !== 'object' || Array.isArray(value))) {
+        warning(`Invalid settings: "${key}" must be an object (ReadMe ignores it)`);
+      }
+      continue;
     }
+    warning(`Unknown property: "${key}" isn't a ${CONFIG_FILE} property (ReadMe ignores it)`);
   }
 
   // ReadMe reads a file with no `navigation` as an empty one.
-  if (config.navigation === undefined || config.navigation === null) return results;
+  if (!isPresent(config.navigation)) return results;
 
   // ...and one whose `navigation` isn't a list the same way, which is never
   // what was meant.
@@ -134,144 +147,173 @@ export function validateAll(_files, gitRoot, { fix, sections = loadSections(gitR
     return results;
   }
 
-  const directories = new Set();
-  const customPageSlugs = new Set();
-  const singletons = new Set();
+  // A directory, slug or singleton is unique across the whole navigation,
+  // groups included, not per list.
+  const seen = { directories: new Set(), customPageSlugs: new Set(), singletons: new Set() };
 
   config.navigation.forEach((entry, index) => {
-    const where = `navigation[${index}]`;
-
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
-      error(`Invalid entry: ${where} must be an object with a "kind"`);
-      return;
-    }
-
-    const { kind } = entry;
-    if (typeof kind !== 'string' || !kind) {
-      error(`Invalid entry: ${where} is missing a "kind"`);
-      return;
-    }
-    if (!KNOWN_KINDS.includes(kind)) {
-      error(`Unknown kind: "${kind}" isn't a kind of navigation entry (${where}; ${IGNORED})`);
-      return;
-    }
-
-    const targetKey = targetKeyFor(kind);
-    const allowed = targetKey ? [...COMMON_KEYS, targetKey] : COMMON_KEYS;
-    for (const key of Object.keys(entry)) {
-      if (allowed.includes(key)) continue;
-      if (TARGET_KEYS.includes(key)) {
-        // A real field, on a kind that can't carry it. ReadMe rejects the file.
-        error(`Invalid entry: a "${kind}" entry can't have a "${key}" (${where})`);
-      } else {
-        error(`Unknown property: a "${kind}" entry can't have a "${key}" (${where}; ${IGNORED})`);
-      }
-    }
-
-    if (entry.name !== undefined && entry.name !== null && (typeof entry.name !== 'string' || !entry.name)) {
-      error(`Invalid entry: "name" must be a non-empty string (${where})`);
-    }
-    if (entry.hidden !== undefined && entry.hidden !== null && typeof entry.hidden !== 'boolean') {
-      error(`Invalid entry: "hidden" must be true or false (${where})`);
-    }
-    if (entry.icon !== undefined && entry.icon !== null && typeof entry.icon !== 'string') {
-      error(`Invalid entry: "icon" must be a string (${where})`);
-    }
-
-    if (kind === 'custom_pages') {
-      const { slug } = entry;
-      if (typeof slug === 'number' || typeof slug === 'boolean') {
-        // YAML reads a bare `404` or `true` as a number or boolean, not a slug.
-        error(`Invalid entry: ${slug} must be wrapped in quotes to be used as a slug (${where})`, {
-          type: 'quote',
-          index,
-          key: 'slug',
-        });
-      } else if (typeof slug !== 'string' || !slug) {
-        error(`Invalid entry: a "custom_pages" entry needs a "slug" (${where})`);
-      } else if (customPageSlugs.has(slug)) {
-        error(`Duplicate entry: the "${slug}" custom page is listed more than once`, { type: 'remove', index });
-      } else {
-        customPageSlugs.add(slug);
-        const exists = CUSTOM_PAGE_EXTENSIONS.some(ext =>
-          fs.existsSync(path.join(gitRoot, 'custom_pages', `${slug}.${ext}`)),
-        );
-        if (!exists) {
-          warning(`Missing page: "${slug}" is in the navigation but there's no custom_pages/${slug}.md (or .html)`);
-        }
-      }
-      return;
-    }
-
-    if (kind === 'url') {
-      if (typeof entry.url !== 'string' || !isAbsoluteUrl(entry.url)) {
-        error(`Invalid entry: a "url" entry needs an absolute "url" (${where})`);
-      }
-      return;
-    }
-
-    if (SINGLETON_KINDS.includes(kind)) {
-      if (singletons.has(kind)) {
-        error(`Duplicate entry: a "${kind}" entry may only appear once`, { type: 'remove', index });
-      }
-      singletons.add(kind);
-      return;
-    }
-
-    // What's left owns a top-level directory.
-    const { directory } = entry;
-    if (typeof directory === 'number' || typeof directory === 'boolean') {
-      // YAML reads a bare `2026` or `true` as a number or boolean, not a name.
-      error(`Invalid directory: ${directory} must be wrapped in quotes to be used as a directory (${where})`, {
-        type: 'quote',
-        index,
-        key: 'directory',
-      });
-      return;
-    }
-    if (typeof directory !== 'string' || !directory) {
-      error(`Invalid entry: a "${kind}" entry needs a "directory" (${where})`);
-      return;
-    }
-    if (directories.has(directory)) {
-      error(`Duplicate section: the "${directory}" directory is declared more than once`, {
-        type: 'remove',
-        index,
-      });
-      return;
-    }
-    directories.add(directory);
-
-    if (!SECTION_DIRECTORY_REGEX.test(directory)) {
-      error(
-        `Invalid directory: "${directory}" must be 1-30 characters of lowercase letters, numbers, "-" or "_", and start with a letter or number`,
-      );
-      return;
-    }
-    if (RESERVED_DIRECTORIES.has(directory)) {
-      error(`Reserved directory: "${directory}" can't be used as a section`);
-      return;
-    }
-
-    // `hasOwn`, not a bare lookup: `constructor` is a valid directory name.
-    const builtInKind = isBuiltInDirectory(directory) ? BUILT_IN_KINDS[directory] : undefined;
-    if (builtInKind !== undefined) {
-      if (kind !== builtInKind) {
-        error(`Invalid kind: the "${directory}" directory must use the "${builtInKind}" kind, not "${kind}"`, {
-          type: 'kind',
-          index,
-          kind: builtInKind,
-        });
-      }
-      return;
-    }
-    if (!DECLARABLE_KINDS.includes(kind)) {
-      error(`Invalid kind: "${directory}" must be one of ${DECLARABLE_KINDS.join(' or ')}, not "${kind}"`);
-    }
+    validateEntry(entry, { where: `navigation[${index}]`, index, seen, gitRoot, error, warning });
   });
 
   if (fix) applyFixes(results, gitRoot, config);
   return strip(results);
+}
+
+/**
+ * Check one `navigation` entry, recording what it claims in `seen`. `index` is
+ * its place in the top-level list, for a repair to find it, and is undefined
+ * for a group's child, which gets no repairs.
+ */
+function validateEntry(entry, { where, index, group, seen, gitRoot, error, warning }) {
+  // A repair is only offered for a top-level entry.
+  const repairable = repair => (index === undefined ? undefined : { ...repair, index });
+
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    error(`Invalid entry: ${where} must be an object with a "kind"`);
+    return;
+  }
+
+  const { kind } = entry;
+  if (typeof kind !== 'string' || !kind) {
+    error(`Invalid entry: ${where} is missing a "kind"`);
+    return;
+  }
+  if (!KNOWN_KINDS.includes(kind)) {
+    error(`Unknown kind: "${kind}" isn't a kind of navigation entry (${where}; ${IGNORED})`);
+    return;
+  }
+  if (group && UNGROUPABLE_KINDS.includes(kind)) {
+    error(
+      kind === GROUP_KIND
+        ? `Invalid entry: a group can't be placed inside another group (${where}; ${IGNORED})`
+        : `Invalid entry: a "${kind}" entry can't be placed inside a group (${where}; ${IGNORED})`,
+    );
+    return;
+  }
+
+  const targetKey = targetKeyFor(kind);
+  const allowed = [...COMMON_KEYS, ...(targetKey ? [targetKey] : []), ...(KIND_KEYS[kind] || [])];
+  for (const key of Object.keys(entry)) {
+    if (allowed.includes(key)) continue;
+    if (TARGET_KEYS.includes(key)) {
+      // A real field, on a kind that can't carry it. ReadMe rejects the file.
+      error(`Invalid entry: a "${kind}" entry can't have a "${key}" (${where})`);
+    } else {
+      error(`Unknown property: a "${kind}" entry can't have a "${key}" (${where}; ${IGNORED})`);
+    }
+  }
+
+  // ReadMe reads a `null` name, icon or flag as one left unset.
+  if (isPresent(entry.name) && (typeof entry.name !== 'string' || !entry.name)) {
+    error(`Invalid entry: "name" must be a non-empty string (${where})`);
+  }
+  if (isPresent(entry.hidden) && typeof entry.hidden !== 'boolean') {
+    error(`Invalid entry: "hidden" must be true or false (${where})`);
+  }
+  if (isPresent(entry.icon) && typeof entry.icon !== 'string') {
+    error(`Invalid entry: "icon" must be a string (${where})`);
+  }
+
+  if (kind === GROUP_KIND) {
+    if (!Array.isArray(entry.children)) {
+      error(`Invalid entry: a "group" entry needs a list of "children" (${where})`);
+      return;
+    }
+    entry.children.forEach((child, n) => {
+      validateEntry(child, { where: `${where}.children[${n}]`, group: entry, seen, gitRoot, error, warning });
+    });
+    return;
+  }
+
+  if (kind === 'custom_pages') {
+    const { slug } = entry;
+    if (typeof slug === 'number' || typeof slug === 'boolean') {
+      // YAML reads a bare `404` or `true` as a number or boolean, not a slug.
+      error(
+        `Invalid entry: ${slug} must be wrapped in quotes to be used as a slug (${where})`,
+        repairable({ type: 'quote', key: 'slug' }),
+      );
+    } else if (typeof slug !== 'string' || !slug) {
+      error(`Invalid entry: a "custom_pages" entry needs a "slug" (${where})`);
+    } else if (seen.customPageSlugs.has(slug)) {
+      error(`Duplicate entry: the "${slug}" custom page is listed more than once`, repairable({ type: 'remove' }));
+    } else {
+      seen.customPageSlugs.add(slug);
+      const exists = CUSTOM_PAGE_EXTENSIONS.some(ext =>
+        fs.existsSync(path.join(gitRoot, 'custom_pages', `${slug}.${ext}`)),
+      );
+      if (!exists) {
+        warning(`Missing page: "${slug}" is in the navigation but there's no custom_pages/${slug}.md (or .html)`);
+      }
+    }
+    return;
+  }
+
+  if (kind === 'url') {
+    if (typeof entry.url !== 'string' || !NAVIGATION_URL_REGEX.test(entry.url)) {
+      error(
+        `Invalid entry: a "url" entry needs a "url" that's an http(s) or mailto link, or a path starting with "/" (${where})`,
+      );
+    }
+    if (isPresent(entry.new_tab) && typeof entry.new_tab !== 'boolean') {
+      error(`Invalid entry: "new_tab" must be true or false (${where})`);
+    }
+    return;
+  }
+
+  if (SINGLETON_KINDS.includes(kind)) {
+    if (seen.singletons.has(kind)) {
+      error(`Duplicate entry: a "${kind}" entry may only appear once`, repairable({ type: 'remove' }));
+    }
+    seen.singletons.add(kind);
+    return;
+  }
+
+  // What's left owns a top-level directory.
+  const { directory } = entry;
+  if (typeof directory === 'number' || typeof directory === 'boolean') {
+    // YAML reads a bare `2026` or `true` as a number or boolean, not a name.
+    error(
+      `Invalid directory: ${directory} must be wrapped in quotes to be used as a directory (${where})`,
+      repairable({ type: 'quote', key: 'directory' }),
+    );
+    return;
+  }
+  if (typeof directory !== 'string' || !directory) {
+    error(`Invalid entry: a "${kind}" entry needs a "directory" (${where})`);
+    return;
+  }
+  if (seen.directories.has(directory)) {
+    error(`Duplicate section: the "${directory}" directory is declared more than once`, repairable({ type: 'remove' }));
+    return;
+  }
+  seen.directories.add(directory);
+
+  if (!SECTION_DIRECTORY_REGEX.test(directory)) {
+    error(
+      `Invalid directory: "${directory}" must be 1-30 characters of lowercase letters, numbers, "-" or "_", and start with a letter or number`,
+    );
+    return;
+  }
+  if (RESERVED_DIRECTORIES.has(directory)) {
+    error(`Reserved directory: "${directory}" can't be used as a section`);
+    return;
+  }
+
+  // `hasOwn`, not a bare lookup: `constructor` is a valid directory name.
+  const builtInKind = isBuiltInDirectory(directory) ? BUILT_IN_KINDS[directory] : undefined;
+  if (builtInKind !== undefined) {
+    if (kind !== builtInKind) {
+      error(
+        `Invalid kind: the "${directory}" directory must use the "${builtInKind}" kind, not "${kind}"`,
+        repairable({ type: 'kind', kind: builtInKind }),
+      );
+    }
+    return;
+  }
+  if (!DECLARABLE_KINDS.includes(kind)) {
+    error(`Invalid kind: "${directory}" must be one of ${DECLARABLE_KINDS.join(' or ')}, not "${kind}"`);
+  }
 }
 
 function strip(results) {

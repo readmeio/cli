@@ -173,7 +173,7 @@ test('_readme.yaml entries ReadMe would reject are errors', async () => {
   - kind: home
   - kind: home
   - kind: url
-    url: /relative
+    url: javascript:alert(1)
   - kind: custom_pages
   - kind: guide
   - kind: changelog
@@ -194,7 +194,7 @@ test('_readme.yaml entries ReadMe would reject are errors', async () => {
     'the "docs" directory must use the "guide" kind',
     '"cookbook" must be one of guide or reference',
     'a "home" entry may only appear once',
-    'a "url" entry needs an absolute "url"',
+    'a "url" entry needs a "url" that\'s an http(s) or mailto link',
     'a "custom_pages" entry needs a "slug"',
     'a "guide" entry needs a "directory"',
     'a "changelog" entry can\'t have a "directory"',
@@ -209,7 +209,7 @@ test('_readme.yaml entries ReadMe would reject are errors', async () => {
   expect(errors).toHaveLength(expected.length);
 });
 
-test('things ReadMe does not recognize in _readme.yaml are errors, since it ignores the whole file', async () => {
+test('things ReadMe does not recognize in a navigation are errors, since it ignores the whole navigation', async () => {
   const { results, hasErrors } = await lintRepo({
     '_readme.yaml': `theme: dark
 navigation:
@@ -230,17 +230,18 @@ navigation:
   expect(hasErrors).toBe(true);
   const config = forRule(results, 'config');
   const errors = config.filter(r => r.severity === 'error').map(r => r.message);
-  expect(errors).toHaveLength(3);
-  expect(errors.some(m => m.includes('"theme"'))).toBe(true);
+  expect(errors).toHaveLength(2);
   expect(errors.some(m => m.includes('"hologram"'))).toBe(true);
   expect(errors.some(m => m.includes('"color"'))).toBe(true);
   // Nothing sensible to do about these automatically.
   expect(config.some(r => r.fixable)).toBe(false);
 
-  // A page that's listed but missing doesn't invalidate the file.
+  // ReadMe skips an unknown top-level key and keeps the rest of the file, and
+  // a page that's listed but missing doesn't invalidate it either.
   const warnings = config.filter(r => r.severity === 'warning').map(r => r.message);
-  expect(warnings).toHaveLength(1);
-  expect(warnings[0]).toContain('custom_pages/pricing.md');
+  expect(warnings).toHaveLength(2);
+  expect(warnings.some(m => m.includes('"theme"'))).toBe(true);
+  expect(warnings.some(m => m.includes('custom_pages/pricing.md'))).toBe(true);
 });
 
 test('a navigation that is not a list is an error', async () => {
@@ -462,4 +463,141 @@ test('a section named after an Object.prototype property is an ordinary section'
   expect(files).toStrictEqual(['constructor/a.md']);
   expect(hasErrors).toBe(false);
   expect(results).toStrictEqual([]);
+});
+
+test('settings groups sit beside the navigation, and only a non-object one is flagged', async () => {
+  const { results, hasErrors } = await lintRepo({
+    '_readme.yaml': `navigation:
+  - kind: guide
+    directory: docs
+appearance:
+  brand:
+    theme: dark
+reference: enabled
+`,
+    'docs/a.md': PAGE,
+    'docs/_order.yaml': '- a\n',
+  });
+  expect(hasErrors).toBe(false);
+  const config = forRule(results, 'config');
+  expect(config).toHaveLength(1);
+  expect(config[0].severity).toBe('warning');
+  expect(config[0].message).toContain('"reference" must be an object');
+});
+
+test('a section inside a group is a section, and is linted like one', async () => {
+  const root = makeRepo({
+    '_readme.yaml': `navigation:
+  - kind: guide
+    directory: docs
+  - kind: group
+    name: More
+    icon: fa-folder
+    children:
+      - kind: guide
+        directory: sdks
+        name: SDKs
+      - kind: reference
+        directory: apis
+      - kind: graphql
+      - kind: url
+        url: /status
+        new_tab: true
+      - kind: url
+        url: mailto:help@example.com
+`,
+    'docs/a.md': PAGE,
+    'docs/_order.yaml': '- a\n',
+    'sdks/b.md': PAGE,
+  });
+  try {
+    const sections = loadSections(root);
+    expect(sections.declaredDirectories()).toStrictEqual(['sdks', 'apis']);
+    expect(sections.kindOf('apis')).toBe('reference');
+    expect(sections.byDirectory.get('sdks').label).toBe('SDKs');
+
+    const { files, results } = await lint({ cwd: root, nonInteractive: true });
+    expect(files).toContain('sdks/b.md');
+    expect(forRule(results, 'config')).toStrictEqual([]);
+    // `sdks/` has no _order.yaml, which is only reported for a real section.
+    expect(results.some(r => r.rule === 'ordering' && r.file.startsWith('sdks'))).toBe(true);
+  } finally {
+    rmRepo(root);
+  }
+});
+
+test('group rules: no nesting, no version switcher, uniqueness across the whole navigation', async () => {
+  const root = makeRepo({
+    '_readme.yaml': `navigation:
+  - kind: guide
+    directory: sdks
+  - kind: home
+  - kind: group
+    children:
+      - kind: guide
+        directory: sdks
+      - kind: home
+      - kind: version
+      - kind: group
+        children: []
+      - kind: guide
+        directory: 2026
+  - kind: group
+    name: Empty
+`,
+    'docs/a.md': PAGE,
+    'docs/_order.yaml': '- a\n',
+  });
+  try {
+    const { results } = await lint({ cwd: root, nonInteractive: true });
+    const errors = forRule(results, 'config').filter(r => r.severity === 'error');
+    const expected = [
+      'Duplicate section: the "sdks" directory',
+      'a "home" entry may only appear once',
+      'a "version" entry can\'t be placed inside a group (navigation[2].children[2]',
+      "a group can't be placed inside another group (navigation[2].children[3]",
+      '2026 must be wrapped in quotes',
+      'a "group" entry needs a list of "children" (navigation[3])',
+    ];
+    for (const text of expected) {
+      expect(
+        errors.some(r => r.message.includes(text)),
+        `expected an error containing: ${text}`,
+      ).toBe(true);
+    }
+    expect(errors).toHaveLength(expected.length);
+    // Only top-level entries are repaired, so nothing inside the group is fixable.
+    expect(errors.some(r => r.fixable)).toBe(false);
+
+    // A version switcher or nested group isn't a section, so `sdks` is declared once.
+    expect(loadSections(root).declaredDirectories()).toStrictEqual(['sdks']);
+  } finally {
+    rmRepo(root);
+  }
+});
+
+test('null name and icon read as unset', async () => {
+  const { results } = await lintRepo({
+    '_readme.yaml': `navigation:
+  - kind: guide
+    directory: docs
+    name: null
+    icon: null
+    hidden: null
+`,
+    'docs/a.md': PAGE,
+    'docs/_order.yaml': '- a\n',
+  });
+  expect(forRule(results, 'config')).toStrictEqual([]);
+});
+
+test('directories ReadMe added to its reserved list are refused', async () => {
+  const reserved = ['page', 'changelog', 'guide', 'home', 'readme_config', 'review', 'api_definitions'];
+  const { results } = await lintRepo({
+    '_readme.yaml': `navigation:\n${reserved.map(d => `  - kind: guide\n    directory: ${d}\n`).join('')}`,
+    'docs/a.md': PAGE,
+    'docs/_order.yaml': '- a\n',
+  });
+  const errors = forRule(results, 'config').map(r => r.message);
+  expect(errors).toStrictEqual(reserved.map(d => `Reserved directory: "${d}" can't be used as a section`));
 });

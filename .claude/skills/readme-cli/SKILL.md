@@ -82,11 +82,11 @@ navigation:
     name: SDKs
 ```
 
-- A declared `guide` section is linted like `docs/`; a declared `reference` section like `reference/`, including `oas:sync` and `oas:validate`.
+- A declared `guide` section is linted like `docs/`; a declared `reference` section like `reference/`, including `oas:sync` and `oas:validate`. That holds for sections inside a `group` entry (a named dropdown with `children`, one level deep) too.
 - Repos without `_readme.yaml` are fine: only the built-in sections apply.
 - A new top-level folder of pages is ignored by ReadMe until it's declared here. `lint` warns about a folder that has an `_order.yaml` but isn't declared.
-- `lint` reports problems in the file under the `config` rule. They're errors: ReadMe ignores the whole file when it has a property or kind it doesn't recognize.
-- `lint --fix` repairs an unquoted number used as a directory or slug, a built-in directory declared with the wrong kind, and duplicate entries. Everything else (unknown properties, a bad directory name) needs a hand edit.
+- `lint` reports problems in the file under the `config` rule. Navigation problems are errors: ReadMe ignores the whole navigation when an entry has a kind or property it doesn't recognize. An unknown top-level key is a warning, because ReadMe skips just that key. `appearance` and `reference` are ReadMe's own settings and are expected.
+- `lint --fix` repairs an unquoted number used as a directory or slug, a built-in directory declared with the wrong kind, and duplicate entries, in top-level entries only. Everything else (unknown properties, a bad directory name, anything inside a group) needs a hand edit.
 
 ## Typical Workflow
 

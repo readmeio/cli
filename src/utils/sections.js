@@ -17,8 +17,11 @@ import { CORE_SCHEMA, load as loadYAML } from 'js-yaml';
  *     - kind: guide
  *       directory: sdks
  *       name: SDKs
- *     - kind: reference
- *       directory: apis
+ *     - kind: group
+ *       name: APIs
+ *       children:
+ *         - kind: reference
+ *           directory: apis
  *
  * The file is optional. A repo without one (every repo from before the
  * feature) resolves to just the built-ins, exactly as ReadMe itself does.
@@ -47,22 +50,39 @@ export const DECLARABLE_KINDS = ['guide', 'reference'];
 export const DIRECTORY_KINDS = ['guide', 'recipes', 'reference', 'skill'];
 
 /** Kinds that may appear only once, and point at nothing. */
-export const SINGLETON_KINDS = ['changelog', 'discuss', 'home', 'version'];
+export const SINGLETON_KINDS = ['changelog', 'discuss', 'graphql', 'home', 'version'];
+
+/** A named dropdown of other entries, one level deep. */
+export const GROUP_KIND = 'group';
+
+/** Kinds a group can't hold: another group, or the site's version switcher. */
+export const UNGROUPABLE_KINDS = [GROUP_KIND, 'version'];
+
+/**
+ * The top-level settings groups `_readme.yaml` may hold beside `navigation`.
+ * ReadMe edits them from the dashboard; the CLI only checks they're objects.
+ */
+export const SETTINGS_KEYS = ['appearance', 'reference'];
 
 /** Directories that can never be declared as a section. */
 export const RESERVED_DIRECTORIES = new Set([
-  // Owned by ReadMe's storage.
+  // Owned by ReadMe's storage, or names it uses for files outside any section.
   'custom_blocks',
   'llms_txt',
+  'readme_config',
   'apidefinition',
   'api_config',
-  // `docs` is served at /guides, so a directory of that name would collide.
+  // `docs` is served at /guides and ReadMe's APIs call it `guide`, so either
+  // name would collide with it. `home` is what the editor calls the landing page.
+  'guide',
   'guides',
+  'home',
   // URL segments the hub routes itself.
   'admin',
   'api',
   'auth',
   'blog',
+  'changelog',
   'chatgpt',
   'comments',
   'custom-login',
@@ -81,11 +101,22 @@ export const RESERVED_DIRECTORIES = new Set([
   'oauth2-redirect',
   'og-image',
   'openapi',
+  'page',
   'password',
   'reference-link',
   'suggested-edits',
   'throw-error',
   'unvalidated',
+  // Actions the editor routes as `/<action>/<section>/<slug>`.
+  'compare',
+  'conflicts',
+  'create',
+  'review',
+  'update',
+  // Groups the editor's review mode names that aren't sections of the repo.
+  'api_definitions',
+  'custom_components',
+  'reusable_content',
 ]);
 
 // The sections the CLI has always handled, in the order it lists them.
@@ -196,6 +227,24 @@ export const DEFAULT_SECTIONS = new Sections({
 });
 
 /**
+ * Every leaf entry of a navigation, in file order, with each group replaced by
+ * the entries it holds. A section inside a group is as much a section as one
+ * beside it. Children a group can't hold are left out, as is anything that
+ * isn't an object.
+ */
+export function flattenNavigation(navigation) {
+  if (!Array.isArray(navigation)) return [];
+  return navigation.flatMap(entry => {
+    if (!entry || typeof entry !== 'object') return [];
+    if (entry.kind !== GROUP_KIND) return [entry];
+    if (!Array.isArray(entry.children)) return [];
+    return entry.children.filter(
+      child => child && typeof child === 'object' && !UNGROUPABLE_KINDS.includes(child.kind),
+    );
+  });
+}
+
+/**
  * Resolve a repo's sections from its `_readme.yaml`.
  *
  * Never throws: a missing, unparseable, or partly invalid file still resolves
@@ -224,7 +273,7 @@ export function loadSections(gitRoot) {
   }
 
   const { config, error } = parseConfig(content);
-  const navigation = Array.isArray(config?.navigation) ? config.navigation : [];
+  const navigation = flattenNavigation(config?.navigation);
 
   const list = BUILT_IN_SECTIONS.map(section => ({ ...section, builtIn: true, hidden: false }));
   const byDirectory = new Map(list.map(section => [section.directory, section]));
