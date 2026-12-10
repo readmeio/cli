@@ -62,13 +62,18 @@ test.each(orderEscapes)('lint --fix does not $name', async ({ file, hidden, arra
   try {
     const { results } = await lint({ cwd: root, fix: true });
     const refusals = results.filter(r => r.message.includes('symbolic links'));
+
     expect(refusals).toHaveLength(1);
+
     const refusal = refusals[0];
+
     expect(refusal).toMatchObject({ file, rule: 'ordering', severity: 'error', fixable: false });
     expect(refusal.message).not.toContain('(fixed)');
+
     for (const word of hidden ?? []) {
       expect(results.some(r => r.message.includes(word))).toBe(false);
     }
+
     expect(fs.readFileSync(victim, 'utf-8')).toBe(original);
     expect(fs.readdirSync(outside).sort()).toStrictEqual(outsideListing);
   } finally {
@@ -89,6 +94,7 @@ test('lint --fix does not rewrite frontmatter through a symlinked page', async (
   try {
     const { results } = await lint({ cwd: root, fix: true });
     const refusal = results.find(r => r.rule === 'path' && r.message.includes('symbolic links'));
+
     expect(refusal).toMatchObject({
       file: 'docs/x.md',
       severity: 'error',
@@ -111,6 +117,7 @@ test('lint --fix reports a dangling page symlink instead of throwing', async () 
   fs.symlinkSync(path.join(root, 'does-not-exist.md'), path.join(root, 'docs/gone.md'));
   try {
     const { results, hasErrors } = await lint({ cwd: root, fix: true });
+
     expect(hasErrors).toBe(true);
     expect(results).toContainEqual(
       expect.objectContaining({
@@ -135,8 +142,11 @@ test('lint reports a symlinked custom_blocks directory and does not rewrite it',
   fs.symlinkSync(outside, path.join(root, 'custom_blocks'));
   try {
     const { results, hasErrors } = await lint({ cwd: root, fix: true });
+
     expect(hasErrors).toBe(true);
+
     const refusals = results.filter(r => r.message.includes('symbolic links'));
+
     expect(refusals).toHaveLength(1);
     expect(refusals[0]).toMatchObject({
       file: 'custom_blocks',
@@ -157,6 +167,7 @@ test('lint does not flag a real custom_blocks directory', async () => {
   });
   try {
     const { results } = await lint({ cwd: root });
+
     expect(results.some(r => r.file === 'custom_blocks' && r.rule === 'path')).toBe(false);
     expect(results.some(r => r.file === 'custom_blocks/myBlock.md')).toBe(true);
   } finally {
@@ -172,6 +183,7 @@ test('lint --fix still rewrites a real page', async () => {
   try {
     await lint({ cwd: root, fix: true });
     const after = fs.readFileSync(path.join(root, 'docs/x.md'), 'utf-8');
+
     expect(after).toContain('x-foo: 1');
     expect(after).not.toContain('\nfoo: 1');
   } finally {

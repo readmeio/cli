@@ -15,6 +15,7 @@ test('parseLlmsTxt: root-relative links resolve from the origin by default', () 
   );
 
   const urls = parsed.sections[0].items.map(item => item.url);
+
   expect(urls).toStrictEqual(['https://example.com/overview.md', 'https://example.com/docs/install.md']);
 });
 
@@ -26,6 +27,7 @@ test('parseLlmsTxt: explicit llms-dir policy resolves nested root-relative page 
   );
 
   const urls = parsed.sections[0].items.map(item => item.url);
+
   expect(urls).toStrictEqual([
     'https://example.com/docs/overview.md',
     'https://example.com/docs/api/reference.md',
@@ -41,6 +43,7 @@ test('parseLlmsTxt: llms-dir policy preserves links already scoped to the llms.t
   );
 
   const urls = parsed.sections[0].items.map(item => item.url);
+
   expect(urls).toStrictEqual([
     'https://example.com/docs/reference.md',
     'https://example.com/docs/api/reference.md?version=1#auth',
@@ -55,6 +58,7 @@ test('parseLlmsTxt: llms-dir policy does not rewrite explicit nested llms.txt li
   );
 
   const urls = parsed.sections[0].items.map(item => item.url);
+
   expect(urls).toStrictEqual(['https://example.com/api/llms.txt', 'https://example.com/docs/api/llms.txt']);
 });
 
@@ -66,6 +70,7 @@ test('parseLlmsTxt: llms-dir policy preserves root-scoped non-page files', () =>
   );
 
   const urls = parsed.sections[0].items.map(item => item.url);
+
   expect(urls).toStrictEqual([
     'https://example.com/docs/overview.md',
     'https://example.com/reference/openapi.yaml',
@@ -81,6 +86,7 @@ test('parseLlmsTxt: llms-dir policy handles query and hash page links', () => {
   );
 
   const urls = parsed.sections[0].items.map(item => item.url);
+
   expect(urls).toStrictEqual([
     'https://example.com/docs/overview.md?tab=js#install',
     'https://example.com/docs/get-started?tab=js#install',
@@ -95,6 +101,7 @@ test('parseLlmsTxt: malformed and unsupported links are ignored', () => {
   );
 
   const urls = parsed.sections[0].items.map(item => item.url);
+
   expect(urls).toStrictEqual(['https://example.com/docs/ok.md']);
 });
 
@@ -115,6 +122,7 @@ test('parseLlmsTxt: parses H1 title and H2 sections', () => {
   ].join('\n');
 
   const result = parseLlmsTxt(body, BASE);
+
   expect(result.title).toBe('My Docs');
   expect(result.sections).toHaveLength(2);
   expect(result.sections[0].title).toBe('Getting Started');
@@ -127,6 +135,7 @@ test('parseLlmsTxt: items with no H2 fall into implicit Resources section', () =
   const body = ['# My Docs', '- [Overview](https://docs.example.com/overview)'].join('\n');
 
   const result = parseLlmsTxt(body, BASE);
+
   expect(result.sections).toHaveLength(1);
   expect(result.sections[0].title).toBe('Resources');
 });
@@ -146,6 +155,7 @@ test('parseLlmsTxt: strips trailing (section) markers from H2 titles', () => {
   ].join('\n');
 
   const result = parseLlmsTxt(body, BASE);
+
   expect(result.sections.map(s => s.title)).toStrictEqual([
     'getting-started',
     'API Reference',
@@ -171,9 +181,11 @@ test('parseLlmsTxt: strips (section) markers when falling back to H3 headings', 
   ].join('\n');
 
   const result = parseLlmsTxt(body, BASE);
+
   expect(result.h3Fallback).toBe(true);
 
   const titles = result.sections.map(s => s.title);
+
   expect(titles).toContain('getting-started');
   expect(titles).toContain('Reference');
   expect(titles).not.toContain('getting-started (section)');
@@ -222,10 +234,12 @@ test('parseLlmsTxt: falls back to H3 when single H2 section is oversized', () =>
   ].join('\n');
 
   const result = parseLlmsTxt(body, BASE);
+
   expect(result.h3Fallback).toBe(true);
   expect(result.sections.length).toBeGreaterThan(1, `expected >1 section, got ${result.sections.length}`);
 
   const titles = result.sections.map(s => s.title);
+
   expect(titles).toContain('Section A');
   expect(titles).toContain('Section B');
 });
@@ -259,6 +273,7 @@ test('parseLlmsTxt: does NOT use H3 fallback when H2 sections are usable', () =>
   ].join('\n');
 
   const result = parseLlmsTxt(body, BASE);
+
   expect(result.h3Fallback).toBeUndefined();
   expect(result.sections).toHaveLength(2);
   expect(result.sections[0].title).toBe('Section A');
@@ -273,6 +288,7 @@ test('parseLlmsTxt: does NOT use H3 fallback when no H3 headings exist', () => {
   const body = ['# Big Site', '', '## Docs', manyItems].join('\n');
 
   const result = parseLlmsTxt(body, BASE);
+
   expect(result.h3Fallback).toBeUndefined();
   expect(result.sections).toHaveLength(1);
   expect(result.sections[0].title).toBe('Docs');
@@ -285,6 +301,7 @@ test('parseLlmsTxt: does NOT use H3 fallback when no H3 headings exist', () => {
 test('analyzeLlmsTxt: marks usable when it has link items', () => {
   const body = '## Section\n- [Page](https://docs.example.com/page)';
   const result = analyzeLlmsTxt(body, BASE);
+
   expect(result.usable).toBe(true);
   expect(result.reason).toBeNull();
 });
@@ -292,6 +309,7 @@ test('analyzeLlmsTxt: marks usable when it has link items', () => {
 test('analyzeLlmsTxt: marks not usable when no link items', () => {
   const body = '# Just a title\n\nSome prose with no links.';
   const result = analyzeLlmsTxt(body, BASE);
+
   expect(result.usable).toBe(false);
   expect(result.reason).toBeDefined();
 });

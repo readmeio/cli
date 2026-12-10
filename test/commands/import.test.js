@@ -107,6 +107,7 @@ test('resolveRedirectedSourceUrl adopts cross-origin path redirects', async () =
     'https://docs.example.com/': { finalUrl: 'https://example.com/docs' },
   });
   const final = await __test__.resolveRedirectedSourceUrl(new URL('https://docs.example.com/'));
+
   expect(final?.href).toBe('https://example.com/docs');
 });
 
@@ -114,6 +115,7 @@ test('resolveRedirectedSourceUrl ignores trailing-slash redirects', async () => 
   mockRedirectFetch({
     'https://example.com/docs': { finalUrl: 'https://example.com/docs/' },
   });
+
   await expect(__test__.resolveRedirectedSourceUrl(new URL('https://example.com/docs'))).resolves.toBeNull();
 });
 
@@ -121,11 +123,13 @@ test('resolveRedirectedSourceUrl ignores query and hash-only redirects', async (
   mockRedirectFetch({
     'https://example.com/docs': { finalUrl: 'https://example.com/docs?lang=en#top' },
   });
+
   await expect(__test__.resolveRedirectedSourceUrl(new URL('https://example.com/docs'))).resolves.toBeNull();
 });
 
 test('resolveRedirectedSourceUrl returns null on non-ok responses', async () => {
   globalThis.fetch = async url => ({ ok: false, status: 500, url: String(url), text: async () => '' });
+
   await expect(__test__.resolveRedirectedSourceUrl(new URL('https://example.com/'))).resolves.toBeNull();
 });
 
@@ -133,6 +137,7 @@ test('resolveRedirectedSourceUrl returns null when fetch throws', async () => {
   globalThis.fetch = async () => {
     throw new Error('network down');
   };
+
   await expect(__test__.resolveRedirectedSourceUrl(new URL('https://example.com/'))).resolves.toBeNull();
 });
 
@@ -154,6 +159,7 @@ test('resolveDocsBaseUrl adopts a path route whose trailing slash gets stripped 
     'https://example.com/docs/': { finalUrl: 'https://example.com/docs', body: '<title>API Docs</title>' },
   });
   const result = await __test__.resolveDocsBaseUrl(new URL('https://example.com'));
+
   expect(result?.url.href).toBe('https://example.com/docs/');
   expect(result?.kind).toBe('path');
   expect(result?.hasLlms).toBe(false);
@@ -163,6 +169,7 @@ test('resolveDocsBaseUrl rejects a path route that redirects to the homepage', a
   mockDocsProbeFetch({
     'https://example.com/docs/': { finalUrl: 'https://example.com/' },
   });
+
   await expect(__test__.resolveDocsBaseUrl(new URL('https://example.com'))).resolves.toBeNull();
 });
 
@@ -177,6 +184,7 @@ test('resolveDocsBaseUrl skips SPA catch-all routes and adopts the route with di
     { catchAllBody: '<title>Example - Empowering</title>' },
   );
   const result = await __test__.resolveDocsBaseUrl(new URL('https://example.com'));
+
   expect(result?.url.href).toBe('https://example.com/developers/');
   expect(result?.kind).toBe('path');
   expect(result?.hasLlms).toBe(false);
@@ -184,11 +192,13 @@ test('resolveDocsBaseUrl skips SPA catch-all routes and adopts the route with di
 
 test('resolveDocsBaseUrl returns null when every candidate fails', async () => {
   mockDocsProbeFetch({});
+
   await expect(__test__.resolveDocsBaseUrl(new URL('https://example.com'))).resolves.toBeNull();
 });
 
 test('inCandidateScope normalizes trailing slashes and enforces segment boundaries', () => {
   const candidate = { kind: 'path', url: new URL('https://example.com/docs/') };
+
   expect(__test__.inCandidateScope(candidate, 'https://example.com/docs')).toBe(true);
   expect(__test__.inCandidateScope(candidate, 'https://www.example.com/docs')).toBe(true);
   expect(__test__.inCandidateScope(candidate, 'https://example.com/docs/llms.txt')).toBe(true);
@@ -237,6 +247,7 @@ function assertGetStartedTree(nav) {
   expect(nav.categories).toHaveLength(1);
 
   const [category] = nav.categories;
+
   expect(category.title).toBe('Get started');
   expect(category.pages.map(p => p.url)).toStrictEqual([
     'https://fern.example/intro',
@@ -246,6 +257,7 @@ function assertGetStartedTree(nav) {
   expect(!category.pages.some(p => p.title === 'Secret')).toBe(true);
 
   const nested = category.pages[1];
+
   expect(nested.title).toBe('Nested');
   expect(nested.pages).toStrictEqual([{ title: 'Deep page', url: 'https://fern.example/nested/deep' }]);
 }
@@ -273,6 +285,7 @@ test('tryFernNav detects via generator meta when the sidebar aside is absent', a
 
 test('tryFernNav returns null when neither detection signal is present', async () => {
   mockHtmlFetch({ 'https://fern.example/intro': fernHtml([GEN1_TREE], { aside: false }) });
+
   await expect(__test__.tryFernNav('https://fern.example/intro', [])).resolves.toBeNull();
 });
 
@@ -283,11 +296,13 @@ test('tryFernNav ignores prose mentions of the detection signals', async () => {
       extraBody: '<p>Docs generated with buildwithfern.com use an aside with id="fern-sidebar".</p>',
     }),
   });
+
   await expect(__test__.tryFernNav('https://fern.example/intro', [])).resolves.toBeNull();
 });
 
 test('tryFernNav returns null when the page has no flight chunks', async () => {
   mockHtmlFetch({ 'https://fern.example/intro': fernHtml([]) });
+
   await expect(__test__.tryFernNav('https://fern.example/intro', [])).resolves.toBeNull();
 });
 
@@ -296,6 +311,7 @@ test('tryFernNav retries from a known page when the entry URL is dead', async ()
   const nav = await __test__.tryFernNav('https://fern.example/dead-slug', [
     { title: 'Deep page', url: 'https://fern.example/nested/deep.md', description: undefined },
   ]);
+
   expect(nav.categories).toHaveLength(1);
   expect(nav.categories[0].title).toBe('Get started');
   expect(nav.categories[0].pages[1].pages).toStrictEqual([
@@ -305,6 +321,7 @@ test('tryFernNav retries from a known page when the entry URL is dead', async ()
 
 test('tryFernNav returns null when the entry URL is dead and the known page is not Fern', async () => {
   mockHtmlFetch({ 'https://fern.example/nested/deep': fernHtml([GEN1_TREE], { aside: false }) });
+
   await expect(
     __test__.tryFernNav('https://fern.example/dead-slug', [
       { title: 'Deep page', url: 'https://fern.example/nested/deep.md', description: undefined },
@@ -317,6 +334,7 @@ test('tryFernNav keeps the sidebar title but takes urls and descriptions from ll
   const nav = await __test__.tryFernNav('https://fern.example/intro', [
     { title: 'Welcome', url: 'https://fern.example/intro.md', description: 'Start here' },
   ]);
+
   expect(nav.categories[0].pages[0]).toStrictEqual({
     title: 'Introduction',
     url: 'https://fern.example/intro.md',
@@ -336,9 +354,11 @@ test('tryFernNav treats section pointsTo as an alias: the first child keeps its 
 
   const nav = await __test__.tryFernNav('https://fern.example/intro', []);
   const [category] = nav.categories;
+
   expect(category.title).toBe('Guides');
 
   const billing = category.pages[0];
+
   expect(billing.title).toBe('Billing');
   expect(billing.url).toBeNull();
   expect(billing.pages.map(p => [p.title, p.url])).toStrictEqual([
@@ -364,6 +384,7 @@ test('tryFernNav fetches non-active tabs once and merges their trees', async () 
     'https://fern.example/api/start': fernHtml([API_TAB_TREE]),
   });
   const nav = await __test__.tryFernNav('https://fern.example/intro', []);
+
   expect(nav.categories.map(c => c.title)).toStrictEqual(['Get started', 'Pets']);
   expect(nav.categories[1].pages.map(p => p.url)).toStrictEqual([
     'https://fern.example/api/start',
@@ -382,6 +403,7 @@ test('tryFernNav names an untitled tab-tree root after its tab', async () => {
     'https://fern.example/api/start': fernHtml([untitledTabTree]),
   });
   const nav = await __test__.tryFernNav('https://fern.example/intro', []);
+
   expect(nav.categories.map(c => c.title)).toStrictEqual(['Get started', 'API Reference']);
 });
 

@@ -35,6 +35,7 @@ paths:
   const root = makeRepo({ 'reference/pets.yaml': yaml });
   try {
     const files = findOasFiles(path.join(root, 'reference'));
+
     expect(files).toHaveLength(1);
     expect(files[0].filename).toBe('pets.yaml');
     expect(files[0].spec.paths['/pets'].get?.operationId).toBe('listPets');
@@ -43,6 +44,7 @@ paths:
     syncOas(root);
 
     const page = path.join(root, 'reference/Pets/pets/listpets.md');
+
     expect(fs.existsSync(page), 'expected page for merge-expanded operation').toBe(true);
   } finally {
     rmRepo(root);
@@ -56,9 +58,11 @@ test('generated reference page has only api frontmatter (no title/excerpt)', () 
     // Untagged operations group by path ("/pets" -> "pets"), not a shared
     // "Other" folder. Slugs are lowercased to match the platform's OAS-upload output.
     const page = path.join(root, 'reference/Pets/pets/listpets.md');
+
     expect(fs.existsSync(page), 'expected generated page').toBe(true);
 
     const { data } = parseFrontmatter(fs.readFileSync(page, 'utf-8'));
+
     expect(data.api.file).toBe('pets.json');
     expect(data.api.operationId).toBe('listPets');
 
@@ -84,15 +88,18 @@ test('sync generates a tag index.md with the tag description from the spec', () 
   try {
     syncOas(root);
     const indexPath = path.join(root, 'reference/Sample API/users/index.md');
+
     expect(fs.existsSync(indexPath), 'expected tag index.md').toBe(true);
 
     const { data } = parseFrontmatter(fs.readFileSync(indexPath, 'utf-8'));
+
     expect(data.title).toBe('users');
     expect(data.excerpt).toBe('User management operations');
     expect(data.hidden).toBe(false);
 
     // index must not be listed in the tag's _order.yaml.
     const order = fs.readFileSync(path.join(root, 'reference/Sample API/users/_order.yaml'), 'utf-8');
+
     expect(order).not.toContain('index');
     expect(order).toMatch(/- listusers/);
   } finally {
@@ -105,6 +112,7 @@ test('sync maintains the root reference/_order.yaml', () => {
   try {
     syncOas(root);
     const rootOrder = path.join(root, 'reference/_order.yaml');
+
     expect(fs.existsSync(rootOrder), 'expected root _order.yaml').toBe(true);
     expect(fs.readFileSync(rootOrder, 'utf-8')).toMatch(/- Pets/);
   } finally {
@@ -130,17 +138,21 @@ test('sync backfills a missing tag index.md even when all op pages already exist
   });
   try {
     const indexPath = path.join(root, 'reference/API/widgets/index.md');
+
     expect(fs.existsSync(indexPath), 'precondition: no index.md yet').toBe(false);
 
     syncOas(root);
 
     expect(fs.existsSync(indexPath), 'expected the category index.md to be backfilled').toBe(true);
+
     const { data } = parseFrontmatter(fs.readFileSync(indexPath, 'utf-8'));
+
     expect(data.title).toBe('widgets');
     expect(data.excerpt).toBe('Widget operations');
 
     // A second run is a no-op (index now present).
     const [second] = syncOas(root);
+
     expect(second.changes.added).toHaveLength(0);
   } finally {
     rmRepo(root);
@@ -167,6 +179,7 @@ test('a tag whose pages all live in another category gets no empty category page
   });
   try {
     const [result] = syncOas(root);
+
     expect(result.changes.added).toStrictEqual([]);
     expect(fs.existsSync(path.join(root, 'reference/Sites API'))).toBe(false);
     expect(fs.readFileSync(path.join(root, 'reference/_order.yaml'), 'utf-8')).toBe('- Applications\n');
@@ -188,6 +201,7 @@ test('a tag whose pages live in a differently spelled folder of the same categor
   });
   try {
     const [result] = syncOas(root);
+
     expect(result.changes.added).toStrictEqual([]);
     expect(fs.existsSync(path.join(root, 'reference/Site API/site-api-v1-0'))).toBe(false);
   } finally {
@@ -211,8 +225,11 @@ test('a tag whose only page is nested under its folder still gets its category p
   try {
     const [result] = syncOas(root);
     const indexPath = path.join(root, 'reference/API/t/index.md');
+
     expect(fs.existsSync(indexPath), 'expected the category index.md to be restored').toBe(true);
+
     const { data } = parseFrontmatter(fs.readFileSync(indexPath, 'utf-8'));
+
     expect(data.title).toBe('t');
     expect(data.excerpt).toBe('Tag t');
     expect(fs.existsSync(path.join(root, 'reference/API/t/custom/a.md'))).toBe(true);
@@ -240,6 +257,7 @@ test('a tag with pages elsewhere still gets its category page when a new operati
   });
   try {
     syncOas(root);
+
     expect(fs.existsSync(path.join(root, 'reference/API/t/index.md'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'reference/API/t/new.md'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'reference/Elsewhere/old.md'))).toBe(true);
@@ -261,6 +279,7 @@ test('with apply-tag-changes, a tag whose pages all live in another category sti
   });
   try {
     const [result] = syncOas(root);
+
     expect(result.changes.added).toStrictEqual([]);
     expect(fs.existsSync(path.join(root, 'reference/API'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'reference/Elsewhere/a.md'))).toBe(true);
@@ -287,6 +306,7 @@ test('sync does not overwrite an existing tag index.md', () => {
   try {
     syncOas(root);
     const content = fs.readFileSync(path.join(root, 'reference/Pets/other/index.md'), 'utf-8');
+
     expect(content).toMatch(/Hand-written category/);
     expect(content).toMatch(/Custom intro/);
   } finally {
@@ -312,19 +332,23 @@ test('an operation named "index" does not clobber the tag index.md', () => {
 
     // index.md is the category page, never an operation.
     const indexData = parseFrontmatter(fs.readFileSync(path.join(dir, 'index.md'), 'utf-8')).data;
+
     expect(indexData.title).toBe('pets');
     expect('api' in indexData).toBe(false);
 
     // Each colliding operation gets a distinct numeric slug.
     expect(fs.existsSync(path.join(dir, 'index-1.md')), 'expected index-1.md').toBe(true);
     expect(fs.existsSync(path.join(dir, 'index-2.md')), 'expected index-2.md').toBe(true);
+
     const opIds = ['index-1', 'index-2'].map(
       s => parseFrontmatter(fs.readFileSync(path.join(dir, `${s}.md`), 'utf-8')).data.api.operationId,
     );
+
     expect([...opIds].sort()).toStrictEqual(['INDEX', 'index']);
 
     // _order.yaml lists the operation slugs but not the reserved index page.
     const order = fs.readFileSync(path.join(dir, '_order.yaml'), 'utf-8');
+
     expect(order).toMatch(/- index-1/);
     expect(order).toMatch(/- index-2/);
     expect(/^- index$/m.test(order)).toBe(false);
@@ -348,6 +372,7 @@ test('spec-derived names cannot escape the reference directory', () => {
     syncOas(root);
 
     const refDir = path.join(root, 'reference');
+
     expect(fs.existsSync(path.join(root, '..', 'escaped-title'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'escaped-title'))).toBe(false);
 
@@ -356,8 +381,11 @@ test('spec-derived names cannot escape the reference directory', () => {
     // hyphen, then trimmed), unlike the title folder which only has slashes
     // swapped for hyphens.
     const page = path.join(refDir, '..-..-escaped-title', 'escaped-tag', '..-escaped-op.md');
+
     expect(fs.existsSync(page), 'expected sanitized page inside reference/').toBe(true);
+
     const { data } = parseFrontmatter(fs.readFileSync(page, 'utf-8'));
+
     expect(data.api.operationId, 'frontmatter keeps the raw operationId').toBe('../escaped-op');
   } finally {
     rmRepo(root);
@@ -378,18 +406,23 @@ test('operations whose sanitized names collide get distinct suffixed slugs', () 
     const [first] = syncOas(root);
     // Both operations get their own page; the second collides and is suffixed.
     const opPages = first.changes.added.filter(p => !p.endsWith('index.md'));
+
     expect(opPages).toHaveLength(2);
     expect(first.changes.skipped).toHaveLength(0);
 
     // Tag "Other" is lowercased to the folder "other".
     const base = path.join(root, 'reference/Pets/other/foo-bar.md');
     const suffixed = path.join(root, 'reference/Pets/other/foo-bar-1.md');
+
     expect(fs.existsSync(base) && fs.existsSync(suffixed), 'expected foo-bar.md and foo-bar-1.md').toBe(true);
+
     const ops = [base, suffixed].map(p => parseFrontmatter(fs.readFileSync(p, 'utf-8')).data.api.operationId);
+
     expect([...ops].sort()).toStrictEqual(['foo/bar', 'foo\\bar']);
 
     // Re-running is stable: both pages already exist (matched by operationId).
     const [second] = syncOas(root);
+
     expect(second.changes.added).toHaveLength(0);
     expect(second.changes.skipped).toHaveLength(0);
   } finally {
@@ -408,11 +441,14 @@ test('sync gives an operation a unique slug rather than overwriting a hand-writt
     syncOas(root);
     // The hand-written page is untouched...
     const hand = fs.readFileSync(path.join(root, 'reference/Pets/Other/listpets.md'), 'utf-8');
+
     expect(hand).toMatch(/Hand-written page/);
     expect(hand).toMatch(/Custom content/);
+
     // ...and the operation gets its own suffixed page, under its path-derived
     // group folder ("/pets" -> "pets"), since "listpets" is already taken.
     const opPage = path.join(root, 'reference/Pets/pets/listpets-1.md');
+
     expect(fs.existsSync(opPage), 'expected listpets-1.md for the operation').toBe(true);
     expect(parseFrontmatter(fs.readFileSync(opPage, 'utf-8')).data.api.operationId).toBe('listPets');
   } finally {
@@ -432,6 +468,7 @@ test('reference slugs are unique across tags (flat namespace), not per-folder', 
   const root = makeRepo({ 'reference/pets.json': spec });
   try {
     syncOas(root);
+
     // Same base slug in two different tags: the second is suffixed even though
     // it's in a different folder, because reference slugs share one namespace.
     expect(fs.existsSync(path.join(root, 'reference/Pets/alpha/thing.md'))).toBe(true);
@@ -458,6 +495,7 @@ test('a slug taken by a category folder (folder/index.md) is not reused by an op
   });
   try {
     syncOas(root);
+
     // The operation slug "guides" is taken by the folder, so it is suffixed.
     expect(fs.existsSync(path.join(root, 'reference/Pets/other/guides-1.md'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'reference/Pets/other/guides.md'))).toBe(false);
@@ -479,6 +517,7 @@ test('existing reference page title is not overwritten by sync', () => {
   try {
     syncOas(root);
     const { data } = parseFrontmatter(fs.readFileSync(path.join(root, 'reference/Pets/Other/listPets.md'), 'utf-8'));
+
     expect(data.title).toBe('My custom title');
     expect(data.api.file).toBe('pets.json');
     expect(data.api.operationId).toBe('listPets');
@@ -524,10 +563,12 @@ test('untagged operations group by path, one folder per unique path, not a share
 
     // The category page's title is the raw path, not the sanitized folder name.
     const petsIndex = parseFrontmatter(fs.readFileSync(path.join(refDir, 'pets/index.md'), 'utf-8')).data;
+
     expect(petsIndex.title).toBe('/pets');
     expect('excerpt' in petsIndex).toBe(false);
 
     const petIdIndex = parseFrontmatter(fs.readFileSync(path.join(refDir, 'petspetid/index.md'), 'utf-8')).data;
+
     expect(petIdIndex.title).toBe('/pets/{petId}');
   } finally {
     rmRepo(root);
@@ -547,8 +588,11 @@ test('an operation with a real tag still groups under that tag, not its path', (
   try {
     syncOas(root);
     const refDir = path.join(root, 'reference/Pets');
+
     expect(fs.existsSync(path.join(refDir, 'pets/listpets.md'))).toBe(true);
+
     const index = parseFrontmatter(fs.readFileSync(path.join(refDir, 'pets/index.md'), 'utf-8')).data;
+
     expect(index.title).toBe('pets');
     expect(index.excerpt).toBe('Pet operations');
   } finally {
@@ -563,11 +607,13 @@ test('generated pages end at the closing fence with no trailing blank line', () 
     // Matches platform-generated pages, which end immediately after "---"
     // with no trailing newline.
     const opContent = fs.readFileSync(path.join(root, 'reference/Pets/pets/listpets.md'), 'utf-8');
+
     expect(opContent.endsWith('---'), `expected no trailing newline, got: ${JSON.stringify(opContent.slice(-5))}`).toBe(
       true,
     );
 
     const indexContent = fs.readFileSync(path.join(root, 'reference/Pets/pets/index.md'), 'utf-8');
+
     expect(
       indexContent.endsWith('---'),
       `expected no trailing newline, got: ${JSON.stringify(indexContent.slice(-5))}`,
@@ -593,6 +639,7 @@ test("tag order follows the spec's own `tags` array, not the order operations ap
   try {
     syncOas(root);
     const order = fs.readFileSync(path.join(root, 'reference/Pets/_order.yaml'), 'utf-8');
+
     expect(order.trim().split('\n')).toStrictEqual(['- beta', '- alpha']);
   } finally {
     rmRepo(root);
@@ -615,6 +662,7 @@ test('a tag used by an operation but not declared in `tags` is ordered after eve
   try {
     syncOas(root);
     const order = fs.readFileSync(path.join(root, 'reference/Pets/_order.yaml'), 'utf-8');
+
     expect(order.trim().split('\n')).toStrictEqual(['- alpha', '- undeclared']);
   } finally {
     rmRepo(root);
@@ -650,8 +698,10 @@ test('deleting one of two existing owners of a shared slug does not free it for 
     // ...but the still-existing category folder still owns "shared", so the
     // new operation is suffixed rather than colliding with it.
     expect(fs.existsSync(path.join(root, 'reference/Pets/a/shared-1.md'))).toBe(true);
+
     const opId = parseFrontmatter(fs.readFileSync(path.join(root, 'reference/Pets/a/shared-1.md'), 'utf-8')).data.api
       .operationId;
+
     expect(opId).toBe('shared');
 
     // The hand-authored survivor is untouched.
@@ -677,15 +727,18 @@ test('a mixed-case tag gets a lowercased folder, but keeps its original case as 
   try {
     syncOas(root);
     const refDir = path.join(root, 'reference/Pets');
+
     expect(fs.existsSync(path.join(refDir, 'mixedcasetag/geta.md'))).toBe(true);
     // Check the actual on-disk directory name (not just existsSync, which
     // some filesystems like macOS's default APFS resolve case-insensitively).
     expect(fs.readdirSync(refDir)).toContain('mixedcasetag');
 
     const index = parseFrontmatter(fs.readFileSync(path.join(refDir, 'mixedcasetag/index.md'), 'utf-8')).data;
+
     expect(index.title).toBe('MixedCaseTag');
 
     const order = fs.readFileSync(path.join(refDir, '_order.yaml'), 'utf-8');
+
     expect(order.trim().split('\n')).toStrictEqual(['- mixedcasetag']);
   } finally {
     rmRepo(root);
@@ -750,6 +803,7 @@ test('a pre-existing space-separated tag folder is reused as-is, not replaced by
     expect(fs.readdirSync(refDir)).not.toContain('shipping-labels');
 
     const order = fs.readFileSync(path.join(refDir, '_order.yaml'), 'utf-8');
+
     expect(order.trim().split('\n')).toStrictEqual(['- shipping labels']);
   } finally {
     rmRepo(root);
@@ -813,6 +867,7 @@ test('deleting a legacy operation page literally named index.md releases its fol
   });
   try {
     const [result] = syncOas(root);
+
     expect(result.changes.deleted.some(p => p.endsWith('sometag/index.md'))).toBe(true);
 
     // The base slug is free again — no unnecessary numeric suffix.
@@ -822,6 +877,7 @@ test('deleting a legacy operation page literally named index.md releases its fol
     // The dangling "- index" entry is removed from the folder's own order
     // file (not the folder name — that was never what was listed there).
     const orderPath = path.join(root, 'reference/Pets/sometag/_order.yaml');
+
     expect(fs.existsSync(orderPath), 'expected the now-empty _order.yaml to be removed').toBe(false);
   } finally {
     rmRepo(root);
@@ -842,8 +898,11 @@ test('sync generates a page for a webhook, marked with api.webhook: true', () =>
   try {
     syncOas(root);
     const page = path.join(root, 'reference/Payments/paymentcompleted/post_paymentcompleted.md');
+
     expect(fs.existsSync(page), 'expected a generated webhook page').toBe(true);
+
     const { data } = parseFrontmatter(fs.readFileSync(page, 'utf-8'));
+
     expect(data.api.file).toBe('payments.json');
     expect(data.api.operationId).toBe('post_paymentcompleted');
     expect(data.api.webhook).toBe(true);
@@ -852,6 +911,7 @@ test('sync generates a page for a webhook, marked with api.webhook: true', () =>
     const index = parseFrontmatter(
       fs.readFileSync(path.join(root, 'reference/Payments/paymentcompleted/index.md'), 'utf-8'),
     ).data;
+
     expect(index.title).toBe('paymentCompleted');
   } finally {
     rmRepo(root);
@@ -863,6 +923,7 @@ test('a path operation is not stamped api.webhook', () => {
   try {
     syncOas(root);
     const { data } = parseFrontmatter(fs.readFileSync(path.join(root, 'reference/Pets/pets/listpets.md'), 'utf-8'));
+
     expect('webhook' in data.api).toBe(false);
   } finally {
     rmRepo(root);
@@ -886,6 +947,7 @@ test('sync no longer deletes an existing webhook page on every run', () => {
   });
   try {
     const [result] = syncOas(root);
+
     expect(result.changes.deleted).toStrictEqual([]);
     expect(fs.existsSync(path.join(root, 'reference/Payments/paymentcompleted/post_paymentcompleted.md'))).toBe(true);
   } finally {
@@ -913,6 +975,7 @@ test('an untagged webhook and an untagged path operation with the same sanitized
   try {
     syncOas(root);
     const refDir = path.join(root, 'reference/Payments');
+
     expect(fs.existsSync(path.join(refDir, 'orders/listorders.md'))).toBe(true);
     expect(fs.existsSync(path.join(refDir, 'orders/post_orders.md'))).toBe(true);
   } finally {
@@ -939,11 +1002,13 @@ test('a path and a webhook whose synthesized operationIds collide both still get
     // Both pages generated — neither silently dropped by an internal Map
     // collision keyed only on the (identical) synthesized operationId.
     const added = result.changes.added.filter(p => !p.endsWith('index.md'));
+
     expect(added, `expected 2 pages, got: ${JSON.stringify(added)}`).toHaveLength(2);
 
     const refDir = path.join(root, 'reference/Payments/orders');
     const pathPage = parseFrontmatter(fs.readFileSync(path.join(refDir, 'post_orders.md'), 'utf-8')).data;
     const webhookPage = parseFrontmatter(fs.readFileSync(path.join(refDir, 'post_orders-1.md'), 'utf-8')).data;
+
     expect('webhook' in pathPage.api).toBe(false);
     expect(webhookPage.api.webhook).toBe(true);
   } finally {
@@ -970,8 +1035,11 @@ test('a webhook that is a $ref to components.pathItems is resolved', () => {
   try {
     syncOas(root);
     const page = path.join(root, 'reference/Payments/paymentcompleted/onpaymentcompleted.md');
+
     expect(fs.existsSync(page), 'expected the $ref-resolved webhook to generate a page').toBe(true);
+
     const { data } = parseFrontmatter(fs.readFileSync(page, 'utf-8'));
+
     expect(data.api.operationId).toBe('onPaymentCompleted');
     expect(data.api.webhook).toBe(true);
   } finally {
@@ -1000,6 +1068,7 @@ test('a $ref to a pathItem that is itself a $ref is followed to the literal Path
   try {
     syncOas(root);
     const page = path.join(root, 'reference/Payments/paymentcompleted/onpaymentcompleted.md');
+
     expect(fs.existsSync(page), 'expected the chained $ref to be followed to the literal Path Item').toBe(true);
     expect(parseFrontmatter(fs.readFileSync(page, 'utf-8')).data.api.operationId).toBe('onPaymentCompleted');
   } finally {
@@ -1025,6 +1094,7 @@ test('a circular pathItem $ref is left unresolved rather than looping forever', 
   try {
     // Must return (not hang) and simply generate nothing for the cycle.
     const [result] = syncOas(root);
+
     expect(result.changes.added.filter(p => !p.endsWith('index.md'))).toHaveLength(0);
   } finally {
     rmRepo(root);
@@ -1045,6 +1115,7 @@ test('a pathItem $ref with a malformed percent-escape is left unresolved rather 
   try {
     // Must not throw; the malformed ref is simply left unresolved.
     const [result] = syncOas(root);
+
     expect(result.changes.added.filter(p => !p.endsWith('index.md'))).toHaveLength(0);
   } finally {
     rmRepo(root);
@@ -1074,6 +1145,7 @@ test('an inline operation alongside a $ref sibling is not discarded', () => {
   try {
     syncOas(root);
     const refDir = path.join(root, 'reference/Payments/paymentcompleted');
+
     // Both the referenced pathItem's operation and the inline sibling exist.
     expect(fs.existsSync(path.join(refDir, 'onpaymentcompleted.md')), 'expected the referenced operation').toBe(true);
     expect(fs.existsSync(path.join(refDir, 'inlineupdate.md')), 'expected the inline sibling operation').toBe(true);
@@ -1110,6 +1182,7 @@ test('x-internal: operation-level value wins over root, absent falls back to roo
   const root = makeRepo({ 'reference/api.json': spec });
   try {
     syncOas(root);
+
     expect(fm(root, 'reference/Api/pets/a.md').hidden).toBe(false);
     expect(fm(root, 'reference/Api/pets/b.md').hidden).toBe(true);
     // One child visible, so the tag page stays visible.
@@ -1132,6 +1205,7 @@ test('x-internal: a new tag page is hidden when every operation in it is interna
   const root = makeRepo({ 'reference/api.json': spec });
   try {
     syncOas(root);
+
     expect(fm(root, 'reference/Api/secret/index.md').hidden).toBe(true);
     expect(fm(root, 'reference/Api/open/index.md').hidden).toBe(false);
     expect(fm(root, 'reference/Api/open/c.md').hidden).toBe(false);
@@ -1158,6 +1232,7 @@ test('x-internal: resync applies the spec value to existing pages in both direct
   });
   try {
     let [result] = syncOas(root);
+
     expect(result.changes.updated).toStrictEqual(['Api/t/a.md']);
     expect(fm(root, 'reference/Api/t/a.md').hidden).toBe(true);
     expect(fs.readFileSync(path.join(root, 'reference/Api/t/a.md'), 'utf-8')).toMatch(/Custom body/);
@@ -1166,10 +1241,12 @@ test('x-internal: resync applies the spec value to existing pages in both direct
 
     fs.writeFileSync(path.join(root, 'reference/api.json'), spec(false));
     [result] = syncOas(root);
+
     expect(fm(root, 'reference/Api/t/a.md').hidden).toBe(false);
 
     // Re-running is a no-op.
     [result] = syncOas(root);
+
     expect(result.changes.updated).toStrictEqual([]);
   } finally {
     rmRepo(root);
@@ -1188,6 +1265,7 @@ test('x-internal: removing the extension does not unhide an existing page', () =
   });
   try {
     syncOas(root);
+
     expect(fm(root, 'reference/Api/t/a.md').hidden).toBe(true);
   } finally {
     rmRepo(root);
@@ -1209,10 +1287,12 @@ test('x-internal: an existing tag page is hidden once all its operations are int
   });
   try {
     syncOas(root);
+
     expect(fm(root, 'reference/Api/t/index.md').hidden).toBe(true);
 
     fs.writeFileSync(path.join(root, 'reference/api.json'), spec(false));
     syncOas(root);
+
     expect(fm(root, 'reference/Api/t/a.md').hidden).toBe(false);
     expect(fm(root, 'reference/Api/t/index.md').hidden).toBe(true);
   } finally {
@@ -1244,6 +1324,7 @@ test('without apply-tag-changes, a retagged page stays where it is', () => {
   const root = makeRepo({ ...RETAG_FILES, 'reference/api.json': retaggedSpec() });
   try {
     const [result] = syncOas(root);
+
     expect(fs.existsSync(path.join(root, 'reference/Api/old/a.md'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'reference/Api/new/a.md'))).toBe(false);
     expect(result.changes.moved).toStrictEqual([]);
@@ -1259,6 +1340,7 @@ test('apply-tag-changes moves a retagged page to its new tag and removes the emp
   });
   try {
     const [result] = syncOas(root);
+
     expect(fs.existsSync(path.join(root, 'reference/Api/new/a.md'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'reference/Api/old'))).toBe(false);
     expect(result.changes.moved).toStrictEqual([{ from: 'Api/old/a.md', to: 'Api/new/a.md' }]);
@@ -1283,6 +1365,7 @@ test("apply-tag-changes deletes an emptied generated tag folder after a rename t
   });
   try {
     const [result] = syncOas(root);
+
     expect(fs.existsSync(path.join(root, 'reference/Api/old'))).toBe(false);
     expect(fs.existsSync(path.join(root, 'reference/Api/old.md'))).toBe(false);
     expect(result.changes.deleted).toContain('Api/old/index.md');
@@ -1304,6 +1387,7 @@ test('apply-tag-changes flattens, never deletes, an emptied tag folder whose exc
   });
   try {
     const [result] = syncOas(root);
+
     expect(fs.existsSync(path.join(root, 'reference/Api/old'))).toBe(false);
     expect(fm(root, 'reference/Api/old.md').excerpt).toBe('My own words');
     expect(result.changes.deleted).toStrictEqual([]);
@@ -1322,6 +1406,7 @@ test('apply-tag-changes flattens an emptied tag folder whose category page was h
   });
   try {
     syncOas(root);
+
     expect(fs.existsSync(path.join(root, 'reference/Api/old'))).toBe(false);
     expect(fs.readFileSync(path.join(root, 'reference/Api/old.md'), 'utf-8')).toMatch(/Hand-written intro/);
     expect(order(root, 'reference/Api/_order.yaml')).toStrictEqual(['old', 'new']);
@@ -1338,6 +1423,7 @@ test('apply-tag-changes keeps an old tag folder that still has other pages', () 
   });
   try {
     syncOas(root);
+
     expect(fs.existsSync(path.join(root, 'reference/Api/old/index.md'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'reference/Api/old/guide.md'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'reference/Api/new/a.md'))).toBe(true);
@@ -1365,6 +1451,7 @@ test('apply-tag-changes pulls a hand-nested page back to its tag folder, but lea
   });
   try {
     syncOas(root);
+
     expect(fs.existsSync(path.join(root, 'reference/Api/t/a.md'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'reference/Elsewhere/b.md'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'reference/Api/t/b.md'))).toBe(false);
@@ -1394,10 +1481,13 @@ test("apply-tag-changes syncs an existing tag page's title and excerpt, keeping 
   try {
     syncOas(root);
     const pets = parseFrontmatter(fs.readFileSync(path.join(root, 'reference/Api/pets/index.md'), 'utf-8'));
+
     expect(pets.data.title).toBe('Pets');
     expect(pets.data.excerpt).toBe('All about pets');
     expect(pets.content).toMatch(/Body/);
+
     const plain = fm(root, 'reference/Api/plain/index.md');
+
     expect(plain.title).toBe('Plain');
     expect('excerpt' in plain).toBe(false);
   } finally {
@@ -1423,6 +1513,7 @@ test('a tag page updated by both apply-tag-changes and x-internal is reported as
     const [result] = syncOas(root);
     // Both passes really did write to it: excerpt synced, then hidden.
     const index = fm(root, 'reference/Api/t/index.md');
+
     expect(index.excerpt).toBe('Fresh');
     expect(index.hidden).toBe(true);
     expect(result.changes.updated.slice().sort()).toStrictEqual(['Api/t/a.md', 'Api/t/index.md']);
@@ -1438,6 +1529,7 @@ test('apply-tag-changes must be exactly true and set at the root', () => {
   });
   try {
     syncOas(root);
+
     expect(fs.existsSync(path.join(root, 'reference/Api/old/a.md'))).toBe(true);
   } finally {
     rmRepo(root);
@@ -1471,6 +1563,7 @@ test('without apply-endpoint-order, new endpoints are appended and existing orde
   const root = makeRepo({ ...ORDER_FILES, 'reference/api.json': orderedSpec() });
   try {
     syncOas(root);
+
     expect(order(root, 'reference/Api/t/_order.yaml')).toStrictEqual(['a', 'guide', 'b', 'c']);
   } finally {
     rmRepo(root);
@@ -1484,10 +1577,12 @@ test('apply-endpoint-order reorders endpoints to spec order, leaving other pages
   });
   try {
     const [result] = syncOas(root);
+
     expect(order(root, 'reference/Api/t/_order.yaml')).toStrictEqual(['c', 'guide', 'a', 'b']);
     expect(result.changes.updated).toContain('Api/t/_order.yaml');
 
     const [again] = syncOas(root);
+
     expect(again.changes.updated).toStrictEqual([]);
   } finally {
     rmRepo(root);
@@ -1503,6 +1598,7 @@ test('apply-endpoint-order collapses a duplicated slug in _order.yaml instead of
   try {
     syncOas(root);
     const raw = fs.readFileSync(path.join(root, 'reference/Api/t/_order.yaml'), 'utf-8');
+
     expect(raw).not.toContain('undefined');
     expect(order(root, 'reference/Api/t/_order.yaml')).toStrictEqual(['c', 'guide', 'a', 'b']);
   } finally {
@@ -1621,7 +1717,9 @@ test('a spec that is itself a symlink is refused instead of reporting no specs',
     expect(fs.existsSync(path.join(root, 'reference/Pets'))).toBe(false);
 
     await expect(run({}, null, { gitRoot: root })).rejects.toThrow('exit:1');
+
     const printed = error.mock.calls.flat().join('\n');
+
     expect(printed).toMatch(/symbolic links inside the reference directory are not followed/);
     expect(printed).toMatch(/pets\.json/);
     expect(log.mock.calls.flat().join('\n')).not.toMatch(/No OpenAPI spec files found/);
@@ -1646,7 +1744,9 @@ test('oas:sync reports the symlink and exits non-zero', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
     await expect(run({}, null, { gitRoot: root })).rejects.toThrow('exit:1');
+
     const printed = error.mock.calls.flat().join('\n');
+
     expect(printed).toMatch(/symbolic links inside the reference directory are not followed/);
     expect(printed).toMatch(/Pets/);
     expect(fs.readdirSync(outside)).toStrictEqual(['victim.md']);
@@ -1667,6 +1767,7 @@ test('applyOASOrder never emits undefined when the current order repeats a slug'
 
   // Duplicates in the requested order are collapsed too.
   expect(applyOASOrder(['a', 'b'], ['b', 'b', 'a'])).toStrictEqual(['b', 'a']);
+
   for (const result of [applyOASOrder(['a', 'a', 'b'], ['b', 'a']), applyOASOrder(['a', 'x', 'a'], ['a'])]) {
     expect(result.every(s => typeof s === 'string')).toBe(true);
   }

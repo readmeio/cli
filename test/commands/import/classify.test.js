@@ -43,6 +43,7 @@ test('filterUrlPagesTree keeps matching URL pages and empty parents with survivo
   ];
 
   const kept = filterUrlPagesTree(tree, isDocsUnderApiPath);
+
   expect(kept.map(p => p.title)).toStrictEqual(['Guides', 'Mixed']);
   expect(kept[1].pages.map(p => p.title)).toStrictEqual(['Pricing']);
 });
@@ -85,6 +86,7 @@ test('extractChangelogFromSections pulls changelog rows out of llms sections in 
   ];
 
   const extracted = extractChangelogFromSections(sections);
+
   expect(extracted).toStrictEqual([
     { title: 'Notes', url: 'https://example.com/docs/changelog', description: 'What shipped' },
     { title: 'v1', url: 'https://example.com/docs/release-notes/v1' },
@@ -138,6 +140,7 @@ test('isAuthChromeUrl matches leading login/account routes only', () => {
 
 test('isDiscoverableLink keeps same-origin doc paths and drops assets, chrome, and off-origin', () => {
   const base = new URL('https://example.com/docs');
+
   expect(isDiscoverableLink('https://example.com/docs/intro', base)).toBe(true);
   expect(isDiscoverableLink('https://other.com/docs/intro', base)).toBe(false);
   expect(isDiscoverableLink('https://example.com/', base)).toBe(false);

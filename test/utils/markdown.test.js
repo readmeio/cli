@@ -5,10 +5,12 @@ import { parseFrontmatter, toFrontmatter, frontmatterWriteError } from '../../sr
 describe('#frontmatterWriteError()', () => {
   it('frontmatterWriteError guards write paths against failed parses', () => {
     const ok = parseFrontmatter('---\ntitle: ok\n---\n# Body');
+
     expect(frontmatterWriteError(ok)).toBeNull();
 
     const bad = parseFrontmatter('---\na: 1\n  b: 2\n---\n# Body');
     const writeError = frontmatterWriteError(bad);
+
     expect(writeError).toBeInstanceOf(Error);
     expect(writeError.message).toMatch(/^Invalid frontmatter:/);
 
@@ -186,6 +188,7 @@ description: POST : PATCH\u00a0#tag
     const content = `---\n${fields}\n---\n# Body`;
 
     const result = parseFrontmatter(content);
+
     expect(result.content).toBe('# Body');
     expect(result.data).toStrictEqual({});
     expect(result.error, 'YAML failure is surfaced on `error`').toBeDefined();
@@ -199,6 +202,7 @@ a: 1
 # Body`;
 
     const result = parseFrontmatter(content);
+
     expect(result.content).toBe('# Body');
     expect(result.data).toStrictEqual({});
     expect(result.error, 'YAML failure is surfaced on `error`').toBeDefined();

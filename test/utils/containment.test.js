@@ -11,6 +11,7 @@ test('containment allows a path that does not exist yet under a real directory',
   const root = makeRepo({ 'reference/.keep': '' });
   try {
     const assertContained = makeContainment(path.join(root, 'reference'));
+
     expect(() => assertContained(path.join(root, 'reference/Pets/pets/listpets.md'))).not.toThrow();
   } finally {
     rmRepo(root);
@@ -26,6 +27,7 @@ test('a symlink refusal names the path under the base the caller passed', () => 
     const base = path.join(viaLink, 'reference');
     const assertContained = makeContainment(base);
     const symlink = path.join(base, 'Pets');
+
     expect(() => assertContained(path.join(symlink, 'pets/listpets.md'))).toThrow(symlink);
   } finally {
     fs.unlinkSync(viaLink);
@@ -41,6 +43,7 @@ test('containment refuses a symlink even when its target is inside the base', ()
   fs.symlinkSync(path.join(root, 'reference/Real'), path.join(root, 'reference/Pets'));
   try {
     const assertContained = makeContainment(path.join(root, 'reference'));
+
     expect(() => assertContained(path.join(root, 'reference/Pets/pets/listpets.md'))).toThrow(/symbolic links/);
     expect(fs.readFileSync(path.join(root, 'reference/Real/pets/listpets.md'), 'utf-8')).toBe('keep');
   } finally {
@@ -57,6 +60,7 @@ test('containment refuses a symlink that points outside the base', () => {
 
   try {
     const assertContained = makeContainment(path.join(root, 'reference'));
+
     expect(() => assertContained(path.join(root, 'reference/Pets/pets/listpets.md'))).toThrow(/symbolic links/);
     expect(fs.readFileSync(path.join(outside, 'victim.md'), 'utf-8')).toBe('keep me');
   } finally {
@@ -70,6 +74,7 @@ test('containment refuses a lexical path that climbs out of the base', () => {
 
   try {
     const assertContained = makeContainment(path.join(root, 'reference'));
+
     expect(() => assertContained(path.join(root, 'reference/../escaped.md'))).toThrow(
       /escapes the reference directory/,
     );
