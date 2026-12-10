@@ -40,7 +40,7 @@ if (fixturePort && hitsPath) {
     server.listen(fixturePort, '127.0.0.1', resolve);
   });
 
-  const original = net.connect;
+  const originalSocketConnect = net.Socket.prototype.connect;
   const lookup = (_hostname, opts, cb) => {
     const address = '127.0.0.1';
     const family = 4;
@@ -51,11 +51,25 @@ if (fixturePort && hitsPath) {
     if (opts?.all) cb(null, [{ address, family }]);
     else cb(null, address, family);
   };
-  net.connect = function connect(options, ...rest) {
+  // node:http connects through Socket.prototype.connect. Its agent captured
+  // net.connect when this preload imported http, so replacing that export
+  // does not see the request. The first argument is either options or the
+  // already-normalized [options, callback] list.
+  net.Socket.prototype.connect = function connect(args, ...rest) {
+    const options = Array.isArray(args) ? args[0] : args;
     if (options && typeof options === 'object' && Number(options.port) === fixturePort) {
       const host = options.host || options.hostname;
-      if (publicPin.has(host)) options = { ...options, host: '127.0.0.1', lookup };
+      if (publicPin.has(host)) {
+        const rewritten = { ...options, host: '127.0.0.1', lookup };
+        if (Array.isArray(args)) {
+          const next = args.slice();
+          next[0] = rewritten;
+          for (const sym of Object.getOwnPropertySymbols(args)) next[sym] = args[sym];
+          return originalSocketConnect.call(this, next, ...rest);
+        }
+        return originalSocketConnect.call(this, rewritten, ...rest);
+      }
     }
-    return original.call(this, options, ...rest);
+    return originalSocketConnect.call(this, args, ...rest);
   };
 }
