@@ -29,6 +29,7 @@ export async function bundleOas({ file, cwd } = {}) {
   if (!fs.existsSync(specPath)) {
     throw new Error(`Spec file not found: ${specPath}`);
   }
+
   // Pass the path, not contents: openapi-parser resolves relative $refs
   // against the file's directory, and that directory is the filesystem root.
   // A $ref whose real path leaves it is rejected. oas-normalize reads the
