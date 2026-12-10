@@ -49,33 +49,33 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.207",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.341",
     "@readme/markdown": "^13.3.0",
     "@readme/openapi-parser": "^12.0.0",
     "ajv": "^8.18.0",
-    "chalk": "^5.4.1",
+    "chalk": "^6.0.1",
     "cli-spinners": "^3.4.0",
-    "commander": "^13.1.0",
-    "js-yaml": "^5.5.0",
+    "commander": "^15.1.0",
+    "js-yaml": "^5.6.0",
     "log-update": "^8.0.0",
     "next": "^15.5.29",
     "oas-normalize": "^20.0.0",
-    "ora": "^9.3.0",
+    "ora": "^10.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "remove-undefined-objects": "^9.0.0",
+    "remove-undefined-objects": "^9.0.2",
     "update-notifier": "^7.3.1"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "^2.0.0",
+    "@changesets/changelog-github": "^2.0.1",
     "@changesets/cli": "^3.1.0",
-    "@readme/oxlint-config": "^1.9.0",
+    "@readme/oxlint-config": "^15.2.1",
     "@vercel/ncc": "^0.45.0",
-    "@vitest/coverage-v8": "^5.0.5",
-    "oxfmt": "^0.74.0",
-    "oxlint": "^1.89.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "semver": "^7.8.6",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "@graphql-tools/executor-graphql-ws": {

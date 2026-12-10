@@ -11,6 +11,7 @@ test('unknown component is reported as a warning, not an error', () => {
   try {
     const res = validateAll(collectFiles(root), root);
     const unknown = res.find(r => r.message.includes('Unknown component'));
+
     expect(unknown.severity).toBe('warning');
   } finally {
     rmRepo(root);
@@ -20,12 +21,14 @@ test('unknown component is reported as a warning, not an error', () => {
 test('custom_block .md filename with underscores is allowed (valid component tag)', () => {
   // <Helm_v4_error /> is a valid JS identifier, so the filename is fine.
   const res = validate({ content: 'A snippet.\n', relativePath: 'custom_blocks/Helm_v4_error.md' });
+
   expect(res, 'underscores should not be flagged').toBeNull();
 });
 
 test('custom_block .md filename with hyphens is flagged (invalid component tag)', () => {
   const res = validate({ content: 'A snippet.\n', relativePath: 'custom_blocks/helm-v4-error.md' });
   const warn = (res || []).find(r => r.message.includes('Bad filename'));
+
   expect(warn.severity).toBe('warning');
   expect(warn.message).toMatch(/HelmV4Error\.md/);
 });
@@ -33,5 +36,6 @@ test('custom_block .md filename with hyphens is flagged (invalid component tag)'
 test('custom_block .md filename with a lowercase initial is flagged', () => {
   const res = validate({ content: 'A snippet.\n', relativePath: 'custom_blocks/myBlock.md' });
   const warn = (res || []).find(r => r.message.includes('Bad filename'));
+
   expect(warn.message).toMatch(/MyBlock\.md/);
 });

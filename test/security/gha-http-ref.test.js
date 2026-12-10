@@ -84,6 +84,7 @@ test('the action bundle keeps the http safety imports', () => {
     source.includes('createRequire(import.meta.url)("dns/promises")') &&
     source.includes('createRequire(import.meta.url)("http")') &&
     source.includes('createRequire(import.meta.url)("https")');
+
   expect(patchedContext || nodeBuiltins).toBe(true);
 });
 

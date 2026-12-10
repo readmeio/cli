@@ -40,5 +40,6 @@ test('getStructuredOutput includes response diagnostics when structured output i
 
 test('getStructuredOutput returns valid structured output', () => {
   const output = { categories: [] };
+
   expect(getStructuredOutput({ type: 'result', subtype: 'success', structured_output: output })).toStrictEqual(output);
 });
